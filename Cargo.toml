@@ -1,6 +1,6 @@
 [package]
 name = "mzed"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2021"
 description = "Moritz Edit: a two-pane file manager with a simple, nano-style text editor for the terminal"
 license-file = "MOL1.0.txt"

@@ -18,6 +18,9 @@ set -eu
 REPO="MadeByMoritz/MoritzEdit"
 BASE="${MZED_BASE_URL:-https://github.com/$REPO/releases/latest/download}"
 
+say() { printf '%s\n' "$*"; }
+fail() { printf 'install.sh: %s\n' "$*" >&2; exit 1; }
+
 MODE=install
 PREFIX=""
 USER_INSTALL=0
@@ -42,9 +45,17 @@ while [ $# -gt 0 ]; do
     shift
 done
 
-say() { printf '%s\n' "$*"; }
-fail() { printf 'install.sh: %s\n' "$*" >&2; exit 1; }
-
+# An update goes to where mzed already is.
+if [ -z "$PREFIX" ] && [ "$MODE" = update ] && [ "$USER_INSTALL" = 0 ]; then
+    FOUND="$(command -v mzed 2>/dev/null || true)"
+    if [ -n "$FOUND" ] && [ -x "$FOUND" ]; then
+        FOUND_DIR="$(cd "$(dirname "$FOUND")" && pwd -P)"
+        case "$FOUND_DIR" in
+            /usr/bin|/bin) fail "this mzed was installed as a package. Install the newer .deb from https://github.com/$REPO/releases instead." ;;
+            */bin) PREFIX="${FOUND_DIR%/bin}" ;;
+        esac
+    fi
+fi
 if [ -z "$PREFIX" ]; then
     if [ "$(id -u)" = 0 ] && [ "$USER_INSTALL" = 0 ]; then
         PREFIX=/usr/local
@@ -117,7 +128,7 @@ fi
 OLD=""
 [ -x "$TARGET" ] && OLD="$("$TARGET" --version 2>/dev/null || true)"
 mkdir -p "$BIN" || fail "cannot create $BIN"
-cp "$TMP/$FILE" "$TARGET.new" || fail "cannot write to $BIN (try it with sudo)"
+cp "$TMP/$FILE" "$TARGET.new" 2>/dev/null || fail "cannot write to $BIN. Run it with sudo, for example: curl -sL ... | sudo sh"
 chmod 0755 "$TARGET.new"
 mv -f "$TARGET.new" "$TARGET"
 NEW="$("$TARGET" --version)"

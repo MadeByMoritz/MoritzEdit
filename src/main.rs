@@ -147,26 +147,11 @@ fn main() {
     i18n::set_lang(cfg.lang.unwrap_or_else(Lang::from_env));
 
     let first = args.first().map(|s| s.as_str());
-    if matches!(
-        first,
-        Some(
-            "--help"
-                | "-h"
-                | "help"
-                | "--version"
-                | "-V"
-                | "version"
-                | "lang"
-                | "color"
-                | "colour"
-                | "farbe"
-        )
-    ) {
-        // plain text output: end quietly if the reader goes away (mzed --help | head)
-        // SAFETY: restoring the default action of a signal.
-        unsafe {
-            libc::signal(libc::SIGPIPE, libc::SIG_DFL);
-        }
+    // Commands that only print text should end quietly if the reader goes
+    // away (mzed help | head). The full-screen program switches this off again.
+    // SAFETY: setting the action of a signal.
+    unsafe {
+        libc::signal(libc::SIGPIPE, libc::SIG_DFL);
     }
     let code = match first {
         Some("--help" | "-h" | "help") => {
@@ -276,6 +261,10 @@ fn main() {
                     }
                 }
             };
+            // SAFETY: as above; a vanished terminal must not kill us mid-save.
+            unsafe {
+                libc::signal(libc::SIGPIPE, libc::SIG_IGN);
+            }
             std::panic::set_hook(Box::new(|info| {
                 term::leave();
                 eprintln!("mzed: {info}");

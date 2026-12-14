@@ -22,11 +22,19 @@ From a clone or a downloaded ZIP of this repository:
 sh install.sh
 ```
 
-Straight from GitHub (works once the repository is public):
+Straight from GitHub, on any Linux:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/MadeByMoritz/MoritzEdit/main/install.sh | sh
+curl -sL https://raw.githubusercontent.com/MadeByMoritz/MoritzEdit/main/install.sh | sh
 ```
+
+Update an installed mzed the same way (or with `mzed update`):
+
+```sh
+curl -sL https://raw.githubusercontent.com/MadeByMoritz/MoritzEdit/main/update.sh | sh
+```
+
+If mzed is in `/usr/local/bin`, put `sudo` before the last `sh`. Without `curl`, `wget -qO- ADDRESS | sh` does the same.
 
 Run as root, the script installs to `/usr/local/bin`; as a normal user, to `~/.local/bin`. It checks the file against `SHA256SUMS`, then asks for the language and for how file rights should be shown. Options:
 
@@ -40,12 +48,12 @@ Run as root, the script installs to `/usr/local/bin`; as a normal user, to `~/.l
 | `--online` | always download, even if `dist/` is next to the script |
 | `--uninstall` | remove mzed again |
 
-To update later, run `mzed update` (or `sh update.sh` in a clone). Your settings are kept.
+An update goes to wherever mzed is installed and keeps your settings.
 
 On Debian, Ubuntu and relatives you can install the package from the [release page](../../releases/latest) instead:
 
 ```sh
-sudo apt install ./mzed_0.2.0_amd64.deb
+sudo apt install ./mzed_0.2.1_amd64.deb
 ```
 
 From source, with Rust installed: `cargo build --release`; the program is then `target/release/mzed`.
