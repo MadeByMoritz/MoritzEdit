@@ -2,7 +2,7 @@
 # Builds the release files into dist/:
 #   mzed-x86_64, mzed-aarch64, mzed-armv7   static programs (musl), run on any Linux
 #   mzed_<version>_<arch>.deb               packages for Debian, Ubuntu and relatives
-#   mzed-windows-x86_64.exe, mzedinstall.msi   program and installer for Windows
+#   mzed-windows-x86_64.exe, mzed-windows-x86_64.msi   program and installer for Windows
 #   SHA256SUMS                              checksums, used by install.sh
 #
 # Needs: rustup targets *-unknown-linux-musl and x86_64-pc-windows-gnu,
@@ -56,7 +56,7 @@ mkdir -p build/windows
 install -m 0755 target/x86_64-pc-windows-gnu/release/mzed.exe build/windows/mzed.exe
 install -m 0755 build/windows/mzed.exe dist/mzed-windows-x86_64.exe
 wixl -a x64 -D VERSION="$VERSION" -D DIST="$PWD/build/windows" -D ROOT="$PWD" \
-    -o dist/mzedinstall.msi packaging/windows/mzed.wxs
+    -o dist/mzed-windows-x86_64.msi packaging/windows/mzed.wxs
 
-(cd dist && sha256sum mzed-x86_64 mzed-aarch64 mzed-armv7 mzed-windows-x86_64.exe mzedinstall.msi ./*.deb | sed 's# \./# #' > SHA256SUMS)
+(cd dist && sha256sum mzed-x86_64 mzed-aarch64 mzed-armv7 mzed-windows-x86_64.exe mzed-windows-x86_64.msi ./*.deb | sed 's# \./# #' > SHA256SUMS)
 ls -la dist

@@ -12,6 +12,7 @@ mod sys;
 mod term;
 mod theme;
 mod ui;
+mod update;
 
 use std::path::PathBuf;
 
@@ -101,73 +102,6 @@ fn cmd_color(args: &[String], cfg: &mut Config) -> i32 {
     0
 }
 
-/// Fetch the installer of the latest release and let it replace this program.
-#[cfg(unix)]
-fn cmd_update() -> i32 {
-    let exe = std::env::current_exe()
-        .and_then(std::fs::canonicalize)
-        .unwrap_or_default();
-    let prefix = exe
-        .parent()
-        .and_then(|bin| bin.parent())
-        .map(PathBuf::from)
-        .unwrap_or_default();
-    if prefix == std::path::Path::new("/usr") {
-        eprintln!("{}", t(M::UpdatePackage));
-        return 1;
-    }
-    // another address can be given for mirrors and for testing
-    let url = std::env::var("MZED_INSTALL_URL").unwrap_or_else(|_| brand::INSTALL_URL.to_string());
-    let script = r#"
-set -e
-tmp="$(mktemp)"
-trap 'rm -f "$tmp"' EXIT
-if command -v curl >/dev/null 2>&1; then curl -fsSL "$1" -o "$tmp"
-elif command -v wget >/dev/null 2>&1; then wget -q "$1" -O "$tmp"
-else echo "mzed: curl or wget is needed" >&2; exit 1; fi
-sh "$tmp" --update --online --prefix "$2"
-"#;
-    let status = std::process::Command::new("sh")
-        .args(["-c", script, "mzed-update", &url])
-        .arg(&prefix)
-        .status();
-    match status {
-        Ok(s) if s.success() => 0,
-        _ => {
-            eprintln!("{}", t(M::UpdateFailed));
-            1
-        }
-    }
-}
-
-/// Download the installer of the latest release and start it; it replaces
-/// this program once mzed has ended.
-#[cfg(windows)]
-fn cmd_update() -> i32 {
-    let url = std::env::var("MZED_INSTALL_URL").unwrap_or_else(|_| brand::MSI_URL.to_string());
-    println!("{}", t(M::UpdateWindows));
-    let script = format!(
-        "$ErrorActionPreference='Stop'; $f = Join-Path $env:TEMP 'mzedinstall.msi'; \
-         Invoke-WebRequest -UseBasicParsing '{url}' -OutFile $f; Start-Process msiexec.exe -ArgumentList '/i', ('\"' + $f + '\"')"
-    );
-    let status = std::process::Command::new("powershell.exe")
-        .args([
-            "-NoProfile",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-Command",
-            &script,
-        ])
-        .status();
-    match status {
-        Ok(s) if s.success() => 0,
-        _ => {
-            eprintln!("{}", t(M::UpdateFailed));
-            1
-        }
-    }
-}
-
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let mut cfg = Config::load();
@@ -248,7 +182,34 @@ fn main() {
             print!("{}", cfg.to_text());
             0
         }
-        Some("update") => cmd_update(),
+        Some("update") => update::manual(),
+        Some("autoupdate") => match args.get(1).map(|s| s.as_str()) {
+            Some(v @ ("on" | "off" | "an" | "aus")) => {
+                let on = matches!(v, "on" | "an");
+                cfg.autoupdate = Some(on);
+                match cfg.save() {
+                    Ok(()) => {
+                        println!("{}", t(if on { M::AutoOn } else { M::AutoOff }));
+                        0
+                    }
+                    Err(e) => {
+                        eprintln!("mzed: {}: {e}", config::config_path().display());
+                        1
+                    }
+                }
+            }
+            _ => {
+                println!(
+                    "{}",
+                    t(if cfg.autoupdate == Some(true) {
+                        M::AutoOn
+                    } else {
+                        M::AutoOff
+                    })
+                );
+                0
+            }
+        },
         Some("licenses" | "lizenzen") => {
             println!("{}\n", t(M::LicenseNote));
             println!("{}\n", include_str!("../MOL1.0.txt"));

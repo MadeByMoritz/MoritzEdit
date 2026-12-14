@@ -20,6 +20,8 @@ pub struct Config {
     pub mono: bool,
     /// Show file rights in words instead of `rw-r--r--`. `None` until chosen.
     pub rights_words: Option<bool>,
+    /// Install new versions automatically. `None` until chosen.
+    pub autoupdate: Option<bool>,
     pub tabsize: usize,
     pub autoindent: bool,
     pub linenumbers: bool,
@@ -40,6 +42,7 @@ impl Default for Config {
             text_color: None,
             mono: false,
             rights_words: None,
+            autoupdate: None,
             tabsize: 4,
             autoindent: true,
             linenumbers: false,
@@ -101,6 +104,7 @@ impl Config {
                 "textcolor" => c.text_color = parse_color(v).filter(|_| v != "auto"),
                 "style" => c.mono = v == "mono",
                 "rights" => c.rights_words = Some(v == "words"),
+                "autoupdate" => c.autoupdate = Some(on(v)),
                 "tabsize" => {
                     if let Ok(n) = v.parse::<usize>() {
                         c.tabsize = n.clamp(1, 16);
@@ -148,6 +152,9 @@ impl Config {
         s += &format!("style = {}\n", if self.mono { "mono" } else { "mbm" });
         if let Some(words) = self.rights_words {
             s += &format!("rights = {}\n", if words { "words" } else { "symbols" });
+        }
+        if let Some(auto) = self.autoupdate {
+            s += &format!("autoupdate = {}\n", onoff(auto));
         }
         s += &format!("tabsize = {}\n", self.tabsize);
         s += &format!("autoindent = {}\n", onoff(self.autoindent));

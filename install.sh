@@ -7,19 +7,33 @@
 #   sh install.sh --prefix DIR    install to DIR/bin
 #   sh install.sh --lang ger      language: eng or ger
 #   sh install.sh --rights words  file rights in words, or: symbols (rw-r--r--)
+#   sh install.sh --autoupdate on install new versions automatically, or: off
 #   sh install.sh --online        always download, even if dist/ is next to this script
 #   sh install.sh --uninstall     remove mzed again
 #
 # The program is one static file without dependencies. It is taken from the
 # dist/ folder next to this script if that exists (a clone or ZIP of the
 # repository), otherwise downloaded from the latest release on GitHub.
+#
+# --auto is what mzed itself uses for automatic updates: it downloads only if
+# the installed program differs from the latest release, prints nothing but
+# one line MZED_RESULT=..., and never asks.
 set -eu
 
 REPO="MadeByMoritz/MoritzEdit"
 BASE="${MZED_BASE_URL:-https://github.com/$REPO/releases/latest/download}"
 
-say() { printf '%s\n' "$*"; }
-fail() { printf 'install.sh: %s\n' "$*" >&2; exit 1; }
+AUTO=0
+say() { [ "$AUTO" = 1 ] || printf '%s\n' "$*"; }
+result() { [ "$AUTO" = 0 ] || printf 'MZED_RESULT=%s\n' "$*"; }
+fail() {
+    if [ "$AUTO" = 1 ]; then
+        result "error:$*"
+    else
+        printf 'install.sh: %s\n' "$*" >&2
+    fi
+    exit 1
+}
 
 MODE=install
 PREFIX=""
@@ -27,18 +41,21 @@ USER_INSTALL=0
 ONLINE=0
 LANG_CHOICE=""
 RIGHTS_CHOICE=""
+AUTOUPDATE_CHOICE=""
 
 while [ $# -gt 0 ]; do
     case "$1" in
         --update) MODE=update ;;
+        --auto) MODE=update; AUTO=1; ONLINE=1 ;;
         --user) USER_INSTALL=1 ;;
         --online) ONLINE=1 ;;
         --prefix) shift; PREFIX="${1:?--prefix needs a folder}" ;;
         --lang) shift; LANG_CHOICE="${1:?--lang needs eng or ger}" ;;
         --rights) shift; RIGHTS_CHOICE="${1:?--rights needs words or symbols}" ;;
+        --autoupdate) shift; AUTOUPDATE_CHOICE="${1:?--autoupdate needs on or off}" ;;
         --uninstall) MODE=uninstall ;;
         -h|--help)
-            echo "Options: --update --user --prefix DIR --lang eng|ger --rights words|symbols --online --uninstall"
+            echo "Options: --update --user --prefix DIR --lang eng|ger --rights words|symbols --autoupdate on|off --online --uninstall"
             exit 0 ;;
         *) echo "install.sh: unknown option $1" >&2; exit 2 ;;
     esac
@@ -51,7 +68,10 @@ if [ -z "$PREFIX" ] && [ "$MODE" = update ] && [ "$USER_INSTALL" = 0 ]; then
     if [ -n "$FOUND" ] && [ -x "$FOUND" ]; then
         FOUND_DIR="$(cd "$(dirname "$FOUND")" && pwd -P)"
         case "$FOUND_DIR" in
-            /usr/bin|/bin) fail "this mzed was installed as a package. Install the newer .deb from https://github.com/$REPO/releases instead." ;;
+            /usr/bin|/bin)
+                result package
+                [ "$AUTO" = 1 ] && exit 0
+                fail "this mzed was installed as a package. Install the newer .deb from https://github.com/$REPO/releases instead." ;;
             */bin) PREFIX="${FOUND_DIR%/bin}" ;;
         esac
     fi
@@ -77,7 +97,7 @@ if [ "$MODE" = uninstall ]; then
     exit 0
 fi
 
-[ "$(uname -s)" = Linux ] || fail "mzed runs on Linux; this is $(uname -s)."
+[ "$(uname -s)" = Linux ] || fail "mzed runs on Linux; this is $(uname -s). For Windows there is mzed-windows-x86_64.msi."
 case "$(uname -m)" in
     x86_64|amd64) ARCH=x86_64 ;;
     aarch64|arm64) ARCH=aarch64 ;;
@@ -99,41 +119,59 @@ fetch() {
     fi
 }
 
+checksum() {
+    if command -v sha256sum >/dev/null 2>&1; then
+        sha256sum "$1" | cut -d' ' -f1
+    elif command -v shasum >/dev/null 2>&1; then
+        shasum -a 256 "$1" | cut -d' ' -f1
+    else
+        fail "sha256sum is needed to check the download."
+    fi
+}
+
 # Piped into sh there is no script file, so there is no folder to look in.
 HERE=""
 if [ -f "$0" ]; then
     HERE="$(cd "$(dirname "$0")" 2>/dev/null && pwd || true)"
 fi
+LOCAL=0
 if [ "$ONLINE" = 0 ] && [ -n "$HERE" ] && [ -f "$HERE/dist/$FILE" ] && [ -f "$HERE/dist/SHA256SUMS" ]; then
+    LOCAL=1
     say "Using $HERE/dist/$FILE"
     cp "$HERE/dist/$FILE" "$HERE/dist/SHA256SUMS" "$TMP/"
 else
-    say "Downloading $FILE ..."
-    fetch "$BASE/$FILE" "$TMP/$FILE" || fail "download failed: $BASE/$FILE"
-    fetch "$BASE/SHA256SUMS" "$TMP/SHA256SUMS" || fail "download failed: $BASE/SHA256SUMS"
+    fetch "$BASE/SHA256SUMS" "$TMP/SHA256SUMS" 2>/dev/null || fail "download failed: $BASE/SHA256SUMS"
 fi
-
-# the file must match the published checksum
 WANT="$(grep " $FILE\$" "$TMP/SHA256SUMS" | cut -d' ' -f1)"
 [ -n "$WANT" ] || fail "no checksum for $FILE in SHA256SUMS."
-if command -v sha256sum >/dev/null 2>&1; then
-    HAVE="$(sha256sum "$TMP/$FILE" | cut -d' ' -f1)"
-elif command -v shasum >/dev/null 2>&1; then
-    HAVE="$(shasum -a 256 "$TMP/$FILE" | cut -d' ' -f1)"
-else
-    fail "sha256sum is needed to check the download."
+
+# automatic update: nothing to do if the installed program is the latest one
+if [ "$AUTO" = 1 ] && [ -x "$TARGET" ] && [ "$(checksum "$TARGET")" = "$WANT" ]; then
+    result current
+    exit 0
 fi
-[ "$WANT" = "$HAVE" ] || fail "checksum of $FILE does not match. Nothing was installed."
+
+if [ "$LOCAL" = 0 ]; then
+    say "Downloading $FILE ..."
+    fetch "$BASE/$FILE" "$TMP/$FILE" 2>/dev/null || fail "download failed: $BASE/$FILE"
+fi
+# the file must match the published checksum
+[ "$WANT" = "$(checksum "$TMP/$FILE")" ] || fail "checksum of $FILE does not match. Nothing was installed."
+chmod 0755 "$TMP/$FILE"
+NEW="$("$TMP/$FILE" --version 2>/dev/null || echo mzed)"
 
 OLD=""
 [ -x "$TARGET" ] && OLD="$("$TARGET" --version 2>/dev/null || true)"
-mkdir -p "$BIN" || fail "cannot create $BIN"
-cp "$TMP/$FILE" "$TARGET.new" 2>/dev/null || fail "cannot write to $BIN. Run it with sudo, for example: curl -sL ... | sudo sh"
+if ! { mkdir -p "$BIN" && cp "$TMP/$FILE" "$TARGET.new"; } 2>/dev/null; then
+    result "needs-root:$NEW"
+    [ "$AUTO" = 1 ] && exit 0
+    fail "cannot write to $BIN. Run it with sudo, for example: curl -sL ... | sudo sh"
+fi
 chmod 0755 "$TARGET.new"
 mv -f "$TARGET.new" "$TARGET"
 # second name for the same program
 ln -sf mzed "$BIN/mzedit" 2>/dev/null || true
-NEW="$("$TARGET" --version)"
+result "updated:$NEW"
 if [ -n "$OLD" ] && [ "$OLD" != "$NEW" ]; then
     say "Updated $OLD to $NEW in $TARGET"
 elif [ -n "$OLD" ]; then
@@ -141,6 +179,7 @@ elif [ -n "$OLD" ]; then
 else
     say "Installed $NEW to $TARGET"
 fi
+[ "$AUTO" = 1 ] && exit 0
 
 # Settings belong to the person at the keyboard, also when sudo is used.
 as_user() {
@@ -157,11 +196,15 @@ if [ "$MODE" = install ] && [ -r /dev/tty ] && [ -t 1 ]; then
 fi
 HAVE_SETTINGS="$(as_user config 2>/dev/null || true)"
 has() { printf '%s\n' "$HAVE_SETTINGS" | grep -q "^$1 = "; }
-
-# language and rights: option given, or ask once when someone is at the keyboard
-if [ -z "$LANG_CHOICE" ] && [ "$ASK" = 1 ] && ! has lang; then
-    printf 'Language / Sprache:  [1] English  [2] Deutsch  > ' >/dev/tty
+ask() { # prints the prompt, returns the answer in ANSWER
+    printf '%s' "$1" >/dev/tty
     read -r ANSWER </dev/tty || ANSWER=""
+}
+
+# language, rights and automatic updates: option given, or ask once when
+# someone is at the keyboard
+if [ -z "$LANG_CHOICE" ] && [ "$ASK" = 1 ] && ! has lang; then
+    ask 'Language / Sprache:  [1] English  [2] Deutsch  > '
     case "$ANSWER" in
         2|d*|D*|g*|G*) LANG_CHOICE=ger ;;
         1|e*|E*) LANG_CHOICE=eng ;;
@@ -170,8 +213,10 @@ fi
 if [ -n "$LANG_CHOICE" ]; then
     as_user lang "$LANG_CHOICE" || true
 fi
+GERMAN=0
+case "$LANG_CHOICE" in ger|de|deutsch|german) GERMAN=1 ;; esac
 if [ -z "$RIGHTS_CHOICE" ] && [ "$ASK" = 1 ] && ! has rights; then
-    if [ "$LANG_CHOICE" = ger ]; then
+    if [ "$GERMAN" = 1 ]; then
         say "Dateirechte anzeigen als:"
         say "  [1] Wörter:   Besitzer: ändern · alle anderen: lesen"
         say "  [2] Zeichen:  rw-r--r--"
@@ -180,8 +225,7 @@ if [ -z "$RIGHTS_CHOICE" ] && [ "$ASK" = 1 ] && ! has rights; then
         say "  [1] words:    Owner: change · everyone else: read"
         say "  [2] symbols:  rw-r--r--"
     fi
-    printf '  > ' >/dev/tty
-    read -r ANSWER </dev/tty || ANSWER=""
+    ask '  > '
     case "$ANSWER" in
         2|s*|S*|z*|Z*) RIGHTS_CHOICE=symbols ;;
         1|w*|W*) RIGHTS_CHOICE=words ;;
@@ -189,6 +233,20 @@ if [ -z "$RIGHTS_CHOICE" ] && [ "$ASK" = 1 ] && ! has rights; then
 fi
 if [ -n "$RIGHTS_CHOICE" ]; then
     as_user rights "$RIGHTS_CHOICE" || true
+fi
+if [ -z "$AUTOUPDATE_CHOICE" ] && [ "$ASK" = 1 ] && ! has autoupdate; then
+    if [ "$GERMAN" = 1 ]; then
+        ask 'Neue Versionen automatisch installieren?  [1] Ja  [2] Nein  > '
+    else
+        ask 'Install new versions automatically?  [1] Yes  [2] No  > '
+    fi
+    case "$ANSWER" in
+        2|n*|N*) AUTOUPDATE_CHOICE=off ;;
+        1|y*|Y*|j*|J*) AUTOUPDATE_CHOICE=on ;;
+    esac
+fi
+if [ -n "$AUTOUPDATE_CHOICE" ]; then
+    as_user autoupdate "$AUTOUPDATE_CHOICE" || true
 fi
 
 case ":$PATH:" in

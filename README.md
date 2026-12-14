@@ -32,7 +32,7 @@ curl -sL 343.im/update-mzed | sh
 
 If mzed is in `/usr/local/bin`, put `sudo` before the last `sh`. The short addresses forward to [`install.sh`](install.sh) and [`update.sh`](update.sh) in this repository; without `curl`, `wget -qO- https://raw.githubusercontent.com/MadeByMoritz/MoritzEdit/main/install.sh | sh` does the same. From a clone or a downloaded ZIP, run `sh install.sh`.
 
-Run as root, the script installs to `/usr/local/bin`; as a normal user, to `~/.local/bin`. It checks the file against `SHA256SUMS`, then asks for the language and for how file rights should be shown. Options:
+Run as root, the script installs to `/usr/local/bin`; as a normal user, to `~/.local/bin`. It checks the file against `SHA256SUMS`, then asks for the language, for how file rights should be shown, and whether new versions should be installed automatically. Options:
 
 | Option | Meaning |
 |---|---|
@@ -41,24 +41,35 @@ Run as root, the script installs to `/usr/local/bin`; as a normal user, to `~/.l
 | `--prefix DIR` | install to `DIR/bin` |
 | `--lang eng` / `--lang ger` | set the language without asking |
 | `--rights words` / `--rights symbols` | file rights in words or as `rw-r--r--` |
+| `--autoupdate on` / `--autoupdate off` | install new versions automatically, or not |
 | `--online` | always download, even if `dist/` is next to the script |
 | `--uninstall` | remove mzed again |
 
 An update goes to wherever mzed is installed and keeps your settings.
 
+### Automatic updates
+
+With automatic updates on, mzed looks for a new release every six hours while it is open. The check runs in the background and does not hold anything up.
+
+- On Linux a new version is installed right away and runs from the next start. If mzed may not write to its folder (for example `/usr/local/bin` as a normal user), it tells you to run `sudo mzed update` instead.
+- On Windows mzed tells you that a new version exists; `mzed update` then starts the installer.
+
+`mzed autoupdate on` and `mzed autoupdate off` switch this; mzed asks once on the first start.
+
 On Debian, Ubuntu and relatives you can install the package from the [release page](../../releases/latest) instead:
 
 ```sh
-sudo apt install ./mzed_0.3.0_amd64.deb
+sudo apt install ./mzed_0.3.1_amd64.deb
 ```
 
 ### Windows
 
-Download [`mzedinstall.msi`](../../releases/latest/download/mzedinstall.msi) and open it. It installs mzed to `C:\Program Files\mzed` and adds that folder to `PATH`. Open a new cmd or PowerShell window afterwards and type `mzed`.
+Download [`mzed-windows-x86_64.msi`](../../releases/latest/download/mzed-windows-x86_64.msi) and open it. It installs mzed to `C:\Program Files\mzed` and adds that folder to `PATH`. Open a new cmd or PowerShell window afterwards and type `mzed`.
 
 - The installer is not signed, so Windows may show a warning before it starts ("More info", then "Run anyway").
-- To update, run `mzed update` or install the newer `mzedinstall.msi`; the old version is replaced. To remove mzed, use "Installed apps" in the Windows settings.
+- To update, run `mzed update` or install the newer `mzed-windows-x86_64.msi`; the old version is replaced. To remove mzed, use "Installed apps" in the Windows settings.
 - Settings are stored in `%APPDATA%\mzed\config`.
+- [`mzed-windows-x86_64.exe`](../../releases/latest/download/mzed-windows-x86_64.exe) is the program alone, for use without installing.
 - mzed looks best in Windows Terminal. In the old console window some line characters may be missing, depending on the font.
 
 What is different on Windows: files have no owner, group and `rwx` rights there, so mzed shows "May be changed" or "Read-only" instead, and Ctrl+B switches between the two. Above a drive (`C:\`) comes the list of drives. Ctrl+T opens cmd.
@@ -81,6 +92,7 @@ With Rust installed: `cargo build --release`; the program is then `target/releas
 | `mzed rights words` / `mzed rights symbols` | file rights in words / as `rw-r--r--` |
 | `mzed config` | show the stored settings |
 | `mzed update` | install the latest version |
+| `mzed autoupdate on` / `mzed autoupdate off` | install new versions automatically, or not |
 | `mzed help` | all commands and all keys |
 | `mzed licenses` | license texts |
 
@@ -173,6 +185,7 @@ The font is not something mzed can set: a program in a terminal only sends chara
 | `color`, `textcolor` | `black`, `auto` | colours, as for `mzed color` |
 | `style` | `mbm` | `mbm` (accent colours) or `mono` (two colours only) |
 | `rights` | asked on first start | `words` or `symbols` (Linux only) |
+| `autoupdate` | asked on first start | `on` or `off` |
 | `tabsize` | `4` | width of a tab |
 | `autoindent` | `on` | new lines start with the indentation of the line above |
 | `linenumbers` | `off` | show line numbers in the editor |
@@ -188,7 +201,7 @@ The font is not something mzed can set: a program in a terminal only sends chara
 
 ## Deutsch
 
-mzed zeigt zwei Ordner nebeneinander und öffnet Dateien mit Enter in einem einfachen Editor, der sich wie nano bedient. Alles läuft im Terminal, unter Linux und unter Windows (cmd und PowerShell). Für Windows: `mzedinstall.msi` von der Release-Seite laden und öffnen, danach in einem neuen Fenster `mzed` eingeben.
+mzed zeigt zwei Ordner nebeneinander und öffnet Dateien mit Enter in einem einfachen Editor, der sich wie nano bedient. Alles läuft im Terminal, unter Linux und unter Windows (cmd und PowerShell). Für Windows: `mzed-windows-x86_64.msi` von der Release-Seite laden und öffnen, danach in einem neuen Fenster `mzed` eingeben.
 
 ```sh
 curl -sL 343.im/install-mzed | sh   # Linux: installieren (fragt nach Sprache und Rechte-Anzeige)
@@ -199,6 +212,7 @@ mzed color blue      # Hintergrundfarbe ändern
 mzed mono            # nur Schwarz und Weiß (zurück: mzed mbm)
 mzed rights words    # Dateirechte in Wörtern (oder: symbols)
 mzed update          # auf die neueste Version bringen
+mzed autoupdate on   # neue Versionen automatisch installieren (oder: off)
 mzed help            # alle Befehle und Tasten
 ```
 

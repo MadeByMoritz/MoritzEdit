@@ -12,6 +12,7 @@ use crate::manager::{self, Manager};
 use crate::sys;
 use crate::theme::Theme;
 use crate::ui::{Ev, Ui};
+use crate::update;
 
 pub enum Start {
     Manager {
@@ -115,6 +116,18 @@ fn choose_rights(ui: &mut Ui, cfg: &mut Config) {
     let _ = cfg.save();
 }
 
+/// Ask once whether new versions should be installed automatically.
+fn choose_autoupdate(ui: &mut Ui, cfg: &mut Config) {
+    let lines = vec![
+        t(M::ChooseAutoAsk).to_string(),
+        t(M::ChooseAutoHint).to_string(),
+    ];
+    let (yes, no) = (opt(M::OptYes), opt(M::OptNo));
+    let answer = ui.choice_box(&|_| {}, t(M::ChooseAuto), &lines, &[yes, no], Some(yes.0));
+    cfg.autoupdate = Some(answer == Some(yes.0));
+    let _ = cfg.save();
+}
+
 pub fn run(start: Start, mut cfg: Config) -> i32 {
     let theme = Theme::new(cfg.color, cfg.text_color, cfg.mono);
     let mut ui = match Ui::new(theme) {
@@ -130,6 +143,9 @@ pub fn run(start: Start, mut cfg: Config) -> i32 {
     // the question only makes sense where files have owner, group and rwx
     if cfg.rights_words.is_none() && sys::UNIX_RIGHTS {
         choose_rights(&mut ui, &mut cfg);
+    }
+    if cfg.autoupdate.is_none() {
+        choose_autoupdate(&mut ui, &mut cfg);
     }
     editor::set_tab(cfg.tabsize);
 
@@ -170,6 +186,13 @@ pub fn run(start: Start, mut cfg: Config) -> i32 {
     }
 
     loop {
+        // automatic updates: a check every six hours, in the background
+        update::maybe_check(&cfg);
+        if ed.is_none() {
+            if let Some(note) = update::take_note() {
+                mgr.say(note);
+            }
+        }
         ui.screen.clear();
         match &ed {
             Some(e) => e.draw(&mut ui.screen, &ui.theme),

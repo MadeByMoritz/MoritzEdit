@@ -16,6 +16,8 @@ pub enum Ev {
     Key(Key, Instant),
     Paste(String),
     Resize,
+    /// Something happened in the background; just draw again.
+    Tick,
     /// SIGTERM or SIGHUP arrived: save what can be saved and leave.
     Quit,
 }
@@ -65,7 +67,11 @@ impl Ui {
                     self.screen.resize(w, h);
                     return Ev::Resize;
                 }
-                Ok(Input::Idle) => {}
+                Ok(Input::Idle) => {
+                    if crate::update::has_news() {
+                        return Ev::Tick;
+                    }
+                }
                 Err(_) => return Ev::Quit,
             }
         }
@@ -165,7 +171,7 @@ impl Ui {
                     }
                 },
                 Ev::Paste(s) => input.insert_str(&s),
-                Ev::Resize => {}
+                Ev::Resize | Ev::Tick => {}
                 Ev::Quit => return None,
             }
         }

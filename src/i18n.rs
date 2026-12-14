@@ -277,6 +277,14 @@ messages! {
     RightsSymbolsSet: "File rights are shown as rw-r--r--. In words with: mzed rights words", "Dateirechte werden als rw-r--r-- gezeigt. In Wörtern mit: mzed rights words";
     RightsArgBad: "Use: mzed rights words   or   mzed rights symbols", "Möglich: mzed rights words   oder   mzed rights symbols";
     UpdatePackage: "This mzed was installed as a package. Install the newer .deb from the release page instead.", "Dieses mzed wurde als Paket installiert. Installiere stattdessen das neuere .deb von der Release-Seite.";
+    ChooseAuto: "Updates", "Updates";
+    ChooseAutoAsk: "Should mzed install new versions automatically?", "Soll mzed neue Versionen automatisch installieren?";
+    ChooseAutoHint: "It checks every six hours while it is open. Later: mzed autoupdate on / off", "Es prüft alle sechs Stunden, solange es offen ist. Später: mzed autoupdate on / off";
+    AutoOn: "Automatic updates are on. Switch them off with: mzed autoupdate off", "Automatische Updates sind an. Ausschalten mit: mzed autoupdate off";
+    AutoOff: "Automatic updates are off. Switch them on with: mzed autoupdate on", "Automatische Updates sind aus. Einschalten mit: mzed autoupdate on";
+    AutoUpdated: "mzed was updated to {0}. The new version runs from the next start.", "mzed wurde auf {0} aktualisiert. Die neue Version läuft ab dem nächsten Start.";
+    AutoNeedsRoot: "Version {0} is available. Install it with: sudo mzed update", "Version {0} ist da. Installieren mit: sudo mzed update";
+    AutoAvailable: "Version {0} is available. Install it with: mzed update", "Version {0} ist da. Installieren mit: mzed update";
     UpdateWindows: "The installer of the newest version is being downloaded and started ...", "Der Installer der neuesten Version wird geladen und gestartet ...";
     UpdateFailed: "The update did not work. See the message above.", "Das Update hat nicht geklappt. Siehe die Meldung oben.";
     ChooseLang: "Language / Sprache", "Language / Sprache";
@@ -307,6 +315,7 @@ messages! {
   mzed rights words     show file rights in words (or: symbols)
   mzed config           show the stored settings
   mzed update           install the latest version
+  mzed autoupdate on    install new versions automatically (or: off)
   mzed help             this text and all keys
   mzed licenses         license texts
   mzed --version        version number
@@ -328,6 +337,7 @@ mzedit is a second name for the same program.
   mzed rights words     Dateirechte in Wörtern zeigen (oder: symbols)
   mzed config           gespeicherte Einstellungen zeigen
   mzed update           neueste Version installieren
+  mzed autoupdate on    neue Versionen automatisch installieren (oder: off)
   mzed help             dieser Text und alle Tasten
   mzed licenses         Lizenztexte
   mzed --version        Versionsnummer

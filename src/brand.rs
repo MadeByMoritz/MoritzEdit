@@ -8,10 +8,13 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 #[cfg(unix)]
 pub const INSTALL_URL: &str =
     "https://raw.githubusercontent.com/MadeByMoritz/MoritzEdit/main/install.sh";
+/// Address that forwards to the page of the latest release.
+#[cfg(windows)]
+pub const LATEST_URL: &str = "https://github.com/MadeByMoritz/MoritzEdit/releases/latest";
 /// The Windows installer of the latest release.
 #[cfg(windows)]
 pub const MSI_URL: &str =
-    "https://github.com/MadeByMoritz/MoritzEdit/releases/latest/download/mzedinstall.msi";
+    "https://github.com/MadeByMoritz/MoritzEdit/releases/latest/download/mzed-windows-x86_64.msi";
 
 /// The Made by Moritz colours (red, green, blue).
 pub const VIOLET: (u8, u8, u8) = (0x7B, 0x4D, 0xFF);
