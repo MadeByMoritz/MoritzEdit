@@ -17,6 +17,8 @@ pub struct Config {
     pub text_color: Option<Col>,
     /// Only two colours (text and background), no accents.
     pub mono: bool,
+    /// Show file rights in words instead of `rw-r--r--`. `None` until chosen.
+    pub rights_words: Option<bool>,
     pub tabsize: usize,
     pub autoindent: bool,
     pub linenumbers: bool,
@@ -36,12 +38,13 @@ impl Default for Config {
             color: Col::Ansi(0),
             text_color: None,
             mono: false,
+            rights_words: None,
             tabsize: 4,
             autoindent: true,
             linenumbers: false,
             hidden: false,
             syntax: true,
-            space_select: true,
+            space_select: false,
             space_select_ms: 350,
             sort: "name".into(),
         }
@@ -113,6 +116,7 @@ impl Config {
                 }
                 "textcolor" => c.text_color = parse_color(v).filter(|_| v != "auto"),
                 "style" => c.mono = v == "mono",
+                "rights" => c.rights_words = Some(v == "words"),
                 "tabsize" => {
                     if let Ok(n) = v.parse::<usize>() {
                         c.tabsize = n.clamp(1, 16);
@@ -140,6 +144,11 @@ impl Config {
         if let Some(dir) = path.parent() {
             fs::create_dir_all(dir)?;
         }
+        fs::write(path, self.to_text())
+    }
+
+    /// The settings as they are written to the file.
+    pub fn to_text(&self) -> String {
         let mut s =
             String::from("# mzed settings. Change them here or with: mzed lang / mzed color\n");
         if let Some(l) = self.lang {
@@ -153,6 +162,9 @@ impl Config {
                 .unwrap_or_else(|| "auto".into())
         );
         s += &format!("style = {}\n", if self.mono { "mono" } else { "mbm" });
+        if let Some(words) = self.rights_words {
+            s += &format!("rights = {}\n", if words { "words" } else { "symbols" });
+        }
         s += &format!("tabsize = {}\n", self.tabsize);
         s += &format!("autoindent = {}\n", onoff(self.autoindent));
         s += &format!("linenumbers = {}\n", onoff(self.linenumbers));
@@ -161,7 +173,7 @@ impl Config {
         s += &format!("space_select = {}\n", onoff(self.space_select));
         s += &format!("space_select_ms = {}\n", self.space_select_ms);
         s += &format!("sort = {}\n", self.sort);
-        fs::write(path, s)
+        s
     }
 }
 

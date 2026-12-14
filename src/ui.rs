@@ -121,7 +121,18 @@ impl Ui {
         let w = (inner_w + 4).min(sw.saturating_sub(2)).max(10);
         let h = (inner_h + 2).min(sh);
         let x = sw.saturating_sub(w) / 2;
-        let y = sh.saturating_sub(h) / 2;
+        let mut y = sh.saturating_sub(h) / 2;
+        // The editor marks the line being worked on with its cursor; do not
+        // cover that line, so that the text in question stays visible.
+        if let Some(row) = self.screen.cursor_row() {
+            if row + 1 >= y && row <= y + h {
+                y = if row > h + 2 {
+                    row - h - 1
+                } else {
+                    (row + 2).min(sh.saturating_sub(h))
+                };
+            }
+        }
         frame(&mut self.screen, &self.theme, x, y, w, h, self.theme.text());
         let title = format!(" {} ", clip(title, w.saturating_sub(6)));
         let tx = x + (w - str_width(&title)) / 2;
@@ -191,31 +202,48 @@ impl Ui {
             self.screen.clear();
             bg(&mut self.screen);
             let buttons: usize = choices.iter().map(|(_, l)| str_width(l) + 7).sum();
-            let want = lines
+            let text_w = lines.iter().map(|l| str_width(l)).max().unwrap_or(0);
+            // answers that do not fit side by side are listed one per line
+            let stacked = buttons > self.screen.w.saturating_sub(8).min(text_w.max(60));
+            let widest = choices
                 .iter()
-                .map(|l| str_width(l))
+                .map(|(_, l)| str_width(l) + 4)
                 .max()
-                .unwrap_or(0)
-                .max(buttons)
-                .max(30);
-            let (x, y, w) = self.dialog(title, want, lines.len() + 2);
+                .unwrap_or(0);
+            let want = text_w.max(if stacked { widest } else { buttons }).max(30);
+            let rows = lines.len() + 1 + if stacked { choices.len() } else { 1 };
+            let (x, y, w) = self.dialog(title, want, rows);
             for (i, l) in lines.iter().enumerate() {
                 self.screen.put(x, y + i, w, l, self.theme.text());
             }
             let by = y + lines.len() + 1;
             let mut bx = x;
-            for (key, label) in choices {
+            for (i, (key, label)) in choices.iter().enumerate() {
                 let k = format!("[{}]", key.to_uppercase());
                 let st = if Some(*key) == default {
                     self.theme.bar().bold()
                 } else {
                     self.theme.key()
                 };
-                bx += self.screen.put(bx, by, (x + w).saturating_sub(bx), &k, st) + 1;
-                bx += self
-                    .screen
-                    .put(bx, by, (x + w).saturating_sub(bx), label, self.theme.text())
-                    + 3;
+                if stacked {
+                    let used = self.screen.put(x, by + i, w, &k, st);
+                    self.screen.put(
+                        x + used + 1,
+                        by + i,
+                        w.saturating_sub(used + 1),
+                        label,
+                        self.theme.text(),
+                    );
+                } else {
+                    bx += self.screen.put(bx, by, (x + w).saturating_sub(bx), &k, st) + 1;
+                    bx += self.screen.put(
+                        bx,
+                        by,
+                        (x + w).saturating_sub(bx),
+                        label,
+                        self.theme.text(),
+                    ) + 3;
+                }
             }
             self.flush();
             match self.next() {
@@ -231,17 +259,16 @@ impl Ui {
                     }
                     if let Some(c) = k.text() {
                         let c = c.to_lowercase().next().unwrap_or(c);
-                        if choices.iter().any(|(x, _)| *x == c) {
-                            return Some(c);
-                        }
                         // German "Ja" and English "Yes" both work everywhere
                         let alias = match c {
                             'y' => 'j',
                             'j' => 'y',
                             _ => c,
                         };
-                        if choices.iter().any(|(x, _)| *x == alias) {
-                            return Some(alias);
+                        for cand in [c, alias] {
+                            if choices.iter().any(|(x, _)| *x == cand) {
+                                return Some(cand);
+                            }
                         }
                     }
                 }
@@ -303,106 +330,6 @@ impl Ui {
             }
         }
     }
-
-    #[allow(clippy::too_many_arguments)]
-    /// One-line prompt in the status row (used by the editor). Returns the
-    /// text, or the special key from `extra` that ended the prompt.
-    pub fn prompt_line(
-        &mut self,
-        bg: Bg,
-        label: &str,
-        initial: &str,
-        fresh: bool,
-        paths: bool,
-        hints: &[(&str, &str)],
-        extra: &[Key],
-    ) -> PromptEnd {
-        let mut input = LineInput::new(initial, fresh);
-        loop {
-            self.screen.clear();
-            bg(&mut self.screen);
-            let (w, h) = (self.screen.w, self.screen.h);
-            let y = h.saturating_sub(3);
-            let lab = format!(" {label} ");
-            let lw = self.screen.put(0, y, w / 2, &lab, self.theme.bar().bold());
-            self.screen.fill(lw, y, w - lw, 1, ' ', self.theme.text());
-            let cx = input.draw(
-                &mut self.screen,
-                lw + 1,
-                y,
-                w.saturating_sub(lw + 2),
-                &self.theme,
-            );
-            self.screen.set_cursor(cx, y);
-            shortcuts(&mut self.screen, &self.theme, hints);
-            self.flush();
-            match self.next() {
-                Ev::Key(k, _) => {
-                    if extra.contains(&k) {
-                        return PromptEnd::Extra(input.text());
-                    }
-                    match k.k {
-                        K::Enter => return PromptEnd::Text(input.text()),
-                        K::Esc => return PromptEnd::Cancel,
-                        K::Tab if paths => input.complete(),
-                        _ if k.is_ctrl('c') => return PromptEnd::Cancel,
-                        _ => {
-                            input.handle(&k);
-                        }
-                    }
-                }
-                Ev::Paste(s) => input.insert_str(&s),
-                Ev::Resize => {}
-                Ev::Quit => return PromptEnd::Cancel,
-            }
-        }
-    }
-
-    /// Question in the status row with single-key answers.
-    pub fn ask_line(&mut self, bg: Bg, question: &str, choices: &[(char, &str)]) -> Option<char> {
-        loop {
-            self.screen.clear();
-            bg(&mut self.screen);
-            let (w, h) = (self.screen.w, self.screen.h);
-            let y = h.saturating_sub(3);
-            self.screen
-                .put_pad(0, y, w, &format!(" {question} "), self.theme.bar().bold());
-            let keys: Vec<String> = choices
-                .iter()
-                .map(|(c, _)| format!(" {} ", c.to_uppercase()))
-                .collect();
-            let mut hints: Vec<(&str, &str)> = keys
-                .iter()
-                .zip(choices)
-                .map(|(k, (_, l))| (k.as_str(), *l))
-                .collect();
-            hints.push(("Esc", t(M::KCancel)));
-            shortcuts(&mut self.screen, &self.theme, &hints);
-            self.flush();
-            match self.next() {
-                Ev::Key(k, _) => {
-                    if k.k == K::Esc || k.is_ctrl('c') {
-                        return None;
-                    }
-                    if let Some(c) = k.text() {
-                        let c = c.to_lowercase().next().unwrap_or(c);
-                        let alias = match c {
-                            'y' => 'j',
-                            'j' => 'y',
-                            _ => c,
-                        };
-                        for cand in [c, alias] {
-                            if choices.iter().any(|(x, _)| *x == cand) {
-                                return Some(cand);
-                            }
-                        }
-                    }
-                }
-                Ev::Quit => return None,
-                _ => {}
-            }
-        }
-    }
 }
 
 /// Draw a frame; the inside is cleared.
@@ -451,13 +378,6 @@ impl Drop for Ui {
     fn drop(&mut self) {
         term::leave();
     }
-}
-
-pub enum PromptEnd {
-    Text(String),
-    /// One of the extra keys was pressed; carries the text typed so far.
-    Extra(String),
-    Cancel,
 }
 
 /// A one-line text field.
@@ -602,16 +522,14 @@ impl LineInput {
         self.insert_str(&add);
     }
 
-    /// Draw the field and return the screen column of the cursor.
+    /// Draw the field with a rule in the row below it; returns the screen
+    /// column of the cursor. (Underlining the text itself cuts into the
+    /// letters in some terminals.)
     pub fn draw(&self, s: &mut Screen, x: usize, y: usize, w: usize, th: &Theme) -> usize {
         if w == 0 {
             return x;
         }
-        let style = if self.fresh {
-            th.bar()
-        } else {
-            th.text().under()
-        };
+        let style = if self.fresh { th.bar() } else { th.text() };
         // keep the cursor visible: scroll so that it is inside the field
         let widths: Vec<usize> = self
             .chars
@@ -626,7 +544,10 @@ impl LineInput {
             start += 1;
         }
         let visible: String = self.chars[start..].iter().collect();
-        s.put_pad(x, y, w, &visible, style);
+        s.fill(x, y, w, 1, ' ', th.text());
+        s.put(x, y, w, &visible, style);
+        let rule = if s.utf8 { '▔' } else { '-' };
+        s.fill(x, y + 1, w, 1, rule, th.frame());
         x + before - skipped
     }
 }

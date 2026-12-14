@@ -1,10 +1,13 @@
 #!/bin/sh
-# Installs mzed (Moritz Edit).
+# Installs or updates mzed (Moritz Edit).
 #
 #   sh install.sh                 install (system-wide as root, otherwise for this user)
+#   sh install.sh --update        update: install the newest version, ask nothing
 #   sh install.sh --user          install to ~/.local/bin even as root
 #   sh install.sh --prefix DIR    install to DIR/bin
-#   sh install.sh --lang ger      set the language (eng or ger) without asking
+#   sh install.sh --lang ger      language: eng or ger
+#   sh install.sh --rights words  file rights in words, or: symbols (rw-r--r--)
+#   sh install.sh --online        always download, even if dist/ is next to this script
 #   sh install.sh --uninstall     remove mzed again
 #
 # The program is one static file without dependencies. It is taken from the
@@ -13,20 +16,27 @@
 set -eu
 
 REPO="MadeByMoritz/MoritzEdit"
-BASE="https://github.com/$REPO/releases/latest/download"
+BASE="${MZED_BASE_URL:-https://github.com/$REPO/releases/latest/download}"
 
 MODE=install
 PREFIX=""
 USER_INSTALL=0
+ONLINE=0
 LANG_CHOICE=""
+RIGHTS_CHOICE=""
 
 while [ $# -gt 0 ]; do
     case "$1" in
+        --update) MODE=update ;;
         --user) USER_INSTALL=1 ;;
+        --online) ONLINE=1 ;;
         --prefix) shift; PREFIX="${1:?--prefix needs a folder}" ;;
         --lang) shift; LANG_CHOICE="${1:?--lang needs eng or ger}" ;;
+        --rights) shift; RIGHTS_CHOICE="${1:?--rights needs words or symbols}" ;;
         --uninstall) MODE=uninstall ;;
-        -h|--help) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help)
+            echo "Options: --update --user --prefix DIR --lang eng|ger --rights words|symbols --online --uninstall"
+            exit 0 ;;
         *) echo "install.sh: unknown option $1" >&2; exit 2 ;;
     esac
     shift
@@ -78,8 +88,12 @@ fetch() {
     fi
 }
 
-HERE="$(cd "$(dirname "$0")" 2>/dev/null && pwd || echo .)"
-if [ -f "$HERE/dist/$FILE" ] && [ -f "$HERE/dist/SHA256SUMS" ]; then
+# Piped into sh there is no script file, so there is no folder to look in.
+HERE=""
+case "$0" in
+    */*) HERE="$(cd "$(dirname "$0")" 2>/dev/null && pwd || true)" ;;
+esac
+if [ "$ONLINE" = 0 ] && [ -n "$HERE" ] && [ -f "$HERE/dist/$FILE" ] && [ -f "$HERE/dist/SHA256SUMS" ]; then
     say "Using $HERE/dist/$FILE"
     cp "$HERE/dist/$FILE" "$HERE/dist/SHA256SUMS" "$TMP/"
 else
@@ -100,14 +114,39 @@ else
 fi
 [ "$WANT" = "$HAVE" ] || fail "checksum of $FILE does not match. Nothing was installed."
 
+OLD=""
+[ -x "$TARGET" ] && OLD="$("$TARGET" --version 2>/dev/null || true)"
 mkdir -p "$BIN" || fail "cannot create $BIN"
-cp "$TMP/$FILE" "$TARGET.new" || fail "cannot write to $BIN (try: sudo sh install.sh)"
+cp "$TMP/$FILE" "$TARGET.new" || fail "cannot write to $BIN (try it with sudo)"
 chmod 0755 "$TARGET.new"
 mv -f "$TARGET.new" "$TARGET"
-say "Installed $("$TARGET" --version) to $TARGET"
+NEW="$("$TARGET" --version)"
+if [ -n "$OLD" ] && [ "$OLD" != "$NEW" ]; then
+    say "Updated $OLD to $NEW in $TARGET"
+elif [ -n "$OLD" ]; then
+    say "$NEW is installed in $TARGET (already the newest version)"
+else
+    say "Installed $NEW to $TARGET"
+fi
 
-# language: option, or ask when someone is at the keyboard
-if [ -z "$LANG_CHOICE" ] && [ -r /dev/tty ] && [ -t 1 ]; then
+# Settings belong to the person at the keyboard, also when sudo is used.
+as_user() {
+    if [ "$(id -u)" = 0 ] && [ -n "${SUDO_USER:-}" ] && command -v su >/dev/null 2>&1; then
+        su "$SUDO_USER" -c "'$TARGET' $*"
+    else
+        "$TARGET" "$@"
+    fi
+}
+
+ASK=0
+if [ "$MODE" = install ] && [ -r /dev/tty ] && [ -t 1 ]; then
+    ASK=1
+fi
+HAVE_SETTINGS="$(as_user config 2>/dev/null || true)"
+has() { printf '%s\n' "$HAVE_SETTINGS" | grep -q "^$1 = "; }
+
+# language and rights: option given, or ask once when someone is at the keyboard
+if [ -z "$LANG_CHOICE" ] && [ "$ASK" = 1 ] && ! has lang; then
     printf 'Language / Sprache:  [1] English  [2] Deutsch  > ' >/dev/tty
     read -r ANSWER </dev/tty || ANSWER=""
     case "$ANSWER" in
@@ -116,12 +155,27 @@ if [ -z "$LANG_CHOICE" ] && [ -r /dev/tty ] && [ -t 1 ]; then
     esac
 fi
 if [ -n "$LANG_CHOICE" ]; then
-    # as root via sudo, store the setting for the person who ran sudo
-    if [ "$(id -u)" = 0 ] && [ -n "${SUDO_USER:-}" ] && command -v su >/dev/null 2>&1; then
-        su "$SUDO_USER" -c "'$TARGET' lang '$LANG_CHOICE'" || true
+    as_user lang "$LANG_CHOICE" || true
+fi
+if [ -z "$RIGHTS_CHOICE" ] && [ "$ASK" = 1 ] && ! has rights; then
+    if [ "$LANG_CHOICE" = ger ]; then
+        say "Dateirechte anzeigen als:"
+        say "  [1] Wörter:   Besitzer: lesen, ändern · Gruppe: lesen · Andere: lesen"
+        say "  [2] Zeichen:  rw-r--r--"
     else
-        "$TARGET" lang "$LANG_CHOICE" || true
+        say "Show file rights as:"
+        say "  [1] words:    Owner: read, change · Group: read · Others: read"
+        say "  [2] symbols:  rw-r--r--"
     fi
+    printf '  > ' >/dev/tty
+    read -r ANSWER </dev/tty || ANSWER=""
+    case "$ANSWER" in
+        2|s*|S*|z*|Z*) RIGHTS_CHOICE=symbols ;;
+        1|w*|W*) RIGHTS_CHOICE=words ;;
+    esac
+fi
+if [ -n "$RIGHTS_CHOICE" ]; then
+    as_user rights "$RIGHTS_CHOICE" || true
 fi
 
 case ":$PATH:" in
@@ -129,4 +183,4 @@ case ":$PATH:" in
     *) say "Note: $BIN is not in your PATH. Add this line to ~/.profile:"
        say "  export PATH=\"$BIN:\$PATH\"" ;;
 esac
-say "Start it with: mzed        All keys: mzed help"
+say "Start it with: mzed        All keys: mzed help        Update later: mzed update"

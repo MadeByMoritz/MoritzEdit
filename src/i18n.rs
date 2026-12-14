@@ -127,7 +127,7 @@ messages! {
     KClose: "Close", "Schließen";
     KCloseFile: "Close", "Schließen";
     KSave: "Save", "Speichern";
-    KWriteOut: "Save as", "Sp. unter";
+    KSelect: "Select", "Auswählen";
     KReplace: "Replace", "Ersetzen";
     KGotoLine: "Go line", "Zeile";
     KCut: "Cut", "Ausschn.";
@@ -135,14 +135,24 @@ messages! {
     KPaste: "Paste", "Einfügen";
     KUndo: "Undo", "Zurück";
     KRedo: "Redo", "Wiederh.";
-    KCase: "Case", "Groß/klein";
-    KComplete: "Complete", "Ergänzen";
 
     // --- file manager ------------------------------------------------------
     ColName: "Name", "Name";
     ColSize: "Size", "Größe";
     ColModified: "Modified", "Geändert";
     ColRights: "Rights", "Rechte";
+    ColAccess: "You may", "Du darfst";
+    AccessWrite: "change", "ändern";
+    AccessRead: "read only", "nur lesen";
+    AccessNone: "nothing", "nichts";
+    PermOwner: "Owner", "Besitzer";
+    PermGroup: "Group", "Gruppe";
+    PermOthers: "Others", "Andere";
+    PermRead: "read", "lesen";
+    PermWrite: "change", "ändern";
+    PermRun: "run", "ausführen";
+    PermEnter: "open", "öffnen";
+    PermNothing: "nothing", "nichts";
     DirTag: "DIR", "ORDNER";
     ParentDir: "Parent folder", "Übergeordneter Ordner";
     SortName: "by name", "nach Name";
@@ -191,6 +201,12 @@ messages! {
     NothingDone: "Nothing changed", "Nichts geändert";
     RightsTitle: "Rights", "Rechte";
     RightsAsk: "Rights of \"{0}\" as digits, for example 644 or 755:", "Rechte von „{0}“ als Ziffern, zum Beispiel 644 oder 755:";
+    RightsWho: "Who may do what with \"{0}\"?", "Wer darf was mit „{0}“?";
+    RightsPrivate: "Private: only the owner reads and changes it", "Privat: nur der Besitzer liest und ändert";
+    RightsNormal: "Normal: the owner changes it, everyone may read", "Normal: der Besitzer ändert, alle dürfen lesen";
+    RightsShared: "Shared: owner and group change it, everyone may read", "Geteilt: Besitzer und Gruppe ändern, alle dürfen lesen";
+    RightsProgram: "Program: like Normal, and everyone may run it", "Programm: wie Normal, und alle dürfen es ausführen";
+    OptDigits: "d|Type the digits (chmod)", "z|Ziffern eintippen (chmod)";
     RightsNow: "Now: {0}", "Jetzt: {0}";
     RightsBad: "Rights are three or four digits from 0 to 7", "Rechte sind drei oder vier Ziffern von 0 bis 7";
     RightsSet: "Rights of \"{0}\" are now {1}", "„{0}“ hat jetzt die Rechte {1}";
@@ -215,9 +231,8 @@ messages! {
     NothingRedo: "Nothing to redo", "Nichts zu wiederholen";
     Undone: "Undone", "Rückgängig gemacht";
     Redone: "Redone", "Wiederholt";
-    Selecting: "Selecting: arrow keys extend, ^C copies, ^K cuts, Esc ends", "Auswahl: Pfeiltasten erweitern, ^C kopiert, ^K schneidet aus, Esc beendet";
+    Selecting: "Selecting: move with the arrow keys, then ^C copy or ^K cut. Esc ends.", "Auswahl: mit den Pfeiltasten bewegen, dann ^C kopieren oder ^K ausschneiden. Esc beendet.";
     AllSelected: "Everything selected", "Alles ausgewählt";
-    MarkOn: "Selection started", "Auswahl begonnen";
     MarkOff: "Selection ended", "Auswahl beendet";
     CopiedChars: "{0} characters copied", "{0} Zeichen kopiert";
     CopiedLine: "Line copied", "Zeile kopiert";
@@ -226,22 +241,34 @@ messages! {
     ClipEmpty: "Nothing copied yet", "Noch nichts kopiert";
     NoQuery: "Nothing searched yet", "Noch nichts gesucht";
     Wrapped: "Continued from the start", "Am Anfang weitergesucht";
-    CaseTag: " (exact case)", " (Groß/klein genau)";
     ReplaceLabel: "Replace", "Ersetzen";
-    ReplaceWith: "Replace with", "Ersetzen durch";
+    SearchAsk: "Search for:", "Suchen nach:";
+    ReplaceWith: "Replace with:", "Ersetzen durch:";
     ReplaceAsk: "Replace this one?", "Diese Stelle ersetzen?";
     Replaced: "{0} replaced", "{0} ersetzt";
-    GotoLine: "Line, column", "Zeile, Spalte";
+    GotoLineTitle: "Go to line", "Zu Zeile springen";
+    GotoLine: "Line number, for example 120 or 120,8:", "Zeilennummer, zum Beispiel 120 oder 120,8:";
     BadNumber: "That is not a line number", "Das ist keine Zeilennummer";
     InsertFile: "Insert file", "Datei einfügen";
+    InsertFileAsk: "File to insert at the cursor (Tab completes):", "Datei, die an der Cursorstelle eingefügt wird (Tab ergänzt):";
     Inserted: "Inserted {0}", "{0} eingefügt";
     WriteName: "Save as", "Speichern unter";
+    WriteNameAsk: "File name (Tab completes):", "Dateiname (Tab ergänzt):";
     OverwriteAsk: "{0} exists. Overwrite?", "{0} gibt es schon. Überschreiben?";
     SaveAsk: "Save the changes?", "Änderungen speichern?";
     Wrote: "{0} lines saved", "{0} Zeilen gespeichert";
     WroteUtf8: "{0} lines saved (converted to UTF-8)", "{0} Zeilen gespeichert (in UTF-8 umgewandelt)";
 
     // --- command line ------------------------------------------------------
+    ChooseRights: "File rights", "Dateirechte";
+    ChooseRightsAsk: "How should mzed show who may read and change a file?", "Wie soll mzed zeigen, wer eine Datei lesen und ändern darf?";
+    ChooseRightsWords: "In words:  Owner: read, change · Group: read · Others: read", "In Wörtern:  Besitzer: lesen, ändern · Gruppe: lesen · Andere: lesen";
+    ChooseRightsSymbols: "As symbols, the Unix way:  rw-r--r--", "Als Zeichen, wie unter Unix üblich:  rw-r--r--";
+    RightsWordsSet: "File rights are shown in words. Unix symbols with: mzed rights symbols", "Dateirechte werden in Wörtern gezeigt. Unix-Zeichen mit: mzed rights symbols";
+    RightsSymbolsSet: "File rights are shown as rw-r--r--. In words with: mzed rights words", "Dateirechte werden als rw-r--r-- gezeigt. In Wörtern mit: mzed rights words";
+    RightsArgBad: "Use: mzed rights words   or   mzed rights symbols", "Möglich: mzed rights words   oder   mzed rights symbols";
+    UpdatePackage: "This mzed was installed as a package. Install the newer .deb from the release page instead.", "Dieses mzed wurde als Paket installiert. Installiere stattdessen das neuere .deb von der Release-Seite.";
+    UpdateFailed: "The update did not work. See the message above.", "Das Update hat nicht geklappt. Siehe die Meldung oben.";
     ChooseLang: "Language / Sprache", "Language / Sprache";
     LangSet: "mzed now speaks English.", "mzed spricht jetzt Deutsch.";
     LangBad: "Unknown language. Use: mzed lang eng   or   mzed lang ger", "Unbekannte Sprache. Möglich: mzed lang eng   oder   mzed lang ger";
@@ -267,6 +294,9 @@ messages! {
   mzed color reset      back to black with white text
   mzed mono             only two colours, no accents
   mzed mbm              Made by Moritz accent colours (the default)
+  mzed rights words     show file rights in words (or: symbols)
+  mzed config           show the stored settings
+  mzed update           install the latest version
   mzed help             this text and all keys
   mzed licenses         license texts
   mzed --version        version number
@@ -283,6 +313,9 @@ messages! {
   mzed color reset      zurück zu Schwarz mit weißer Schrift
   mzed mono             nur zwei Farben, keine Akzente
   mzed mbm              Made-by-Moritz-Akzentfarben (Standard)
+  mzed rights words     Dateirechte in Wörtern zeigen (oder: symbols)
+  mzed config           gespeicherte Einstellungen zeigen
+  mzed update           neueste Version installieren
   mzed help             dieser Text und alle Tasten
   mzed licenses         Lizenztexte
   mzed --version        Versionsnummer
@@ -307,7 +340,7 @@ Two folders side by side. The bright frame marks the side you are on.
   Ctrl+D   delete (always asks first)
   Ctrl+N   new file, opened in the editor right away
   Ctrl+F   new folder
-  Ctrl+B   change the rights (chmod), typed as digits
+  Ctrl+B   change who may read and change the entry (chmod)
   Space    mark or unmark; copy, move and delete then
            apply to all marked entries
 
@@ -327,8 +360,10 @@ Two folders side by side. The bright frame marks the side you are on.
   Ctrl+G   this help (also F1)
   Ctrl+X   quit mzed
 
-The line under each list shows rights, owner, exact size and the
-time of the last change of the entry under the cursor.
+Under each list you see who may read and change the entry under the
+cursor, its exact size and the time of its last change.
+mzed rights words / mzed rights symbols switches between words and
+the Unix form rw-r--r--.
 
 Colours: mzed color blue, mzed color #1e1e2e (run in the shell).
 
@@ -351,7 +386,7 @@ Zwei Ordner nebeneinander. Der helle Rahmen zeigt, auf welcher Seite du bist.
   Strg+D   löschen (fragt immer nach)
   Strg+N   neue Datei, wird gleich im Editor geöffnet
   Strg+F   neuer Ordner
-  Strg+B   Rechte ändern (chmod), als Ziffern eingetippt
+  Strg+B   ändern, wer den Eintrag lesen und ändern darf (chmod)
   Leertaste  markieren oder Markierung aufheben; Kopieren,
            Verschieben und Löschen gelten dann für alle markierten
 
@@ -371,8 +406,10 @@ Zwei Ordner nebeneinander. Der helle Rahmen zeigt, auf welcher Seite du bist.
   Strg+G   diese Hilfe (auch F1)
   Strg+X   mzed beenden
 
-Die Zeile unter jeder Liste zeigt Rechte, Besitzer, genaue Größe und
-den Zeitpunkt der letzten Änderung des Eintrags unter dem Cursor.
+Unter jeder Liste steht, wer den Eintrag unter dem Cursor lesen und
+ändern darf, dazu genaue Größe und Zeitpunkt der letzten Änderung.
+mzed rights words / mzed rights symbols schaltet zwischen Wörtern und
+der Unix-Form rw-r--r-- um.
 
 Farben: mzed color blue, mzed color #1e1e2e (in der Shell eingeben).
 
@@ -391,11 +428,9 @@ Just type. The keys follow nano, plus a few everyday ones.
   Ctrl+R   insert another file at the cursor
 
 # Selecting text
-  Hold Space and press an arrow key: the selection starts where
-  the cursor is and grows with every arrow key. The Space you
-  held is not typed.
-  Shift+arrow keys work too; so does Alt+A (start, then move).
-  Ctrl+T selects the whole text.
+  Ctrl+A   start selecting at the cursor, then move with the
+           arrow keys. Ctrl+A twice selects the whole text.
+  Shift+arrow keys select as well.
   Esc ends the selection. Typing never deletes selected text.
 
 # Copy and paste
@@ -409,17 +444,18 @@ Just type. The keys follow nano, plus a few everyday ones.
   Ctrl+Z   undo          Ctrl+Y   redo
 
 # Search
-  Ctrl+W   search (Enter alone repeats the last search)
+  Ctrl+W   search; the last search text is offered again.
+           Capital letters in the search text are matched exactly,
+           otherwise upper and lower case do not matter.
   Alt+W    next match (also F3)
   Ctrl+\\   search and replace
-  Alt+C    in the search prompt: exact upper/lower case on or off
   Ctrl+L   go to a line: 120 or 120,8 (also Ctrl+_)
 
 # Moving
   arrow keys, Home / End, PgUp / PgDn
   Ctrl+Left / Ctrl+Right   word by word
   Ctrl+Home / Ctrl+End     start / end of the text
-  Ctrl+A / Ctrl+E          start / end of the line
+  Home / End (or Ctrl+E)   start / end of the line
 
 # More
   Tab / Shift+Tab   with a selection: indent / unindent the lines
@@ -429,8 +465,8 @@ Just type. The keys follow nano, plus a few everyday ones.
   Alt+N             line numbers on or off
   Ctrl+G            this help (also F1)
 
-Different from nano: Ctrl+C copies, Ctrl+V pastes, Ctrl+Z undoes
-and Ctrl+Y redoes.",
+Different from nano: Ctrl+A selects, Ctrl+C copies, Ctrl+V pastes,
+Ctrl+Z undoes and Ctrl+Y redoes.",
 "# Editor
 Einfach lostippen. Die Tasten folgen nano, dazu ein paar alltägliche.
 
@@ -442,11 +478,9 @@ Einfach lostippen. Die Tasten folgen nano, dazu ein paar alltägliche.
   Strg+R   eine andere Datei an der Cursorstelle einfügen
 
 # Text auswählen
-  Leertaste halten und eine Pfeiltaste drücken: Die Auswahl beginnt
-  an der Cursorstelle und wächst mit jeder Pfeiltaste. Das gehaltene
-  Leerzeichen wird nicht geschrieben.
-  Umschalt+Pfeiltasten gehen auch, ebenso Alt+A (starten, dann bewegen).
-  Strg+T wählt den ganzen Text aus.
+  Strg+A   Auswahl an der Cursorstelle beginnen, dann mit den
+           Pfeiltasten bewegen. Zweimal Strg+A wählt alles aus.
+  Umschalt+Pfeiltasten wählen ebenfalls aus.
   Esc beendet die Auswahl. Tippen löscht ausgewählten Text nie.
 
 # Kopieren und Einfügen
@@ -460,17 +494,18 @@ Einfach lostippen. Die Tasten folgen nano, dazu ein paar alltägliche.
   Strg+Z   rückgängig    Strg+Y   wiederholen
 
 # Suchen
-  Strg+W   suchen (nur Enter wiederholt die letzte Suche)
+  Strg+W   suchen; der letzte Suchtext wird wieder angeboten.
+           Großbuchstaben im Suchtext werden genau beachtet,
+           sonst ist Groß- und Kleinschreibung egal.
   Alt+W    nächster Treffer (auch F3)
   Strg+\\   suchen und ersetzen
-  Alt+C    in der Sucheingabe: Groß-/Kleinschreibung genau, an oder aus
   Strg+L   zu einer Zeile springen: 120 oder 120,8 (auch Strg+_)
 
 # Bewegen
   Pfeiltasten, Pos1 / Ende, Bild hoch / runter
   Strg+Links / Strg+Rechts   wortweise
   Strg+Pos1 / Strg+Ende      Anfang / Ende des Textes
-  Strg+A / Strg+E            Anfang / Ende der Zeile
+  Pos1 / Ende (oder Strg+E)  Anfang / Ende der Zeile
 
 # Weiteres
   Tab / Umschalt+Tab   mit Auswahl: Zeilen ein- / ausrücken
@@ -480,8 +515,8 @@ Einfach lostippen. Die Tasten folgen nano, dazu ein paar alltägliche.
   Alt+N                Zeilennummern an oder aus
   Strg+G               diese Hilfe (auch F1)
 
-Anders als in nano: Strg+C kopiert, Strg+V fügt ein, Strg+Z macht
-rückgängig und Strg+Y wiederholt.";
+Anders als in nano: Strg+A wählt aus, Strg+C kopiert, Strg+V fügt ein,
+Strg+Z macht rückgängig und Strg+Y wiederholt.";
 }
 
 #[cfg(test)]

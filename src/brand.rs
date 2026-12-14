@@ -4,6 +4,9 @@
 pub const NAME: &str = "Moritz Edit";
 pub const COMMAND: &str = "mzed";
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+/// Where `mzed update` gets the installer from.
+pub const INSTALL_URL: &str =
+    "https://raw.githubusercontent.com/MadeByMoritz/MoritzEdit/main/install.sh";
 
 /// The Made by Moritz colours (red, green, blue).
 pub const VIOLET: (u8, u8, u8) = (0x7B, 0x4D, 0xFF);

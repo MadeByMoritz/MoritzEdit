@@ -286,6 +286,11 @@ impl Screen {
         self.cursor = None;
     }
 
+    /// Row of the cursor, if one has been placed in this frame.
+    pub fn cursor_row(&self) -> Option<usize> {
+        self.cursor.map(|c| c.1)
+    }
+
     pub fn set_cursor(&mut self, x: usize, y: usize) {
         if x < self.w && y < self.h {
             self.cursor = Some((x, y));

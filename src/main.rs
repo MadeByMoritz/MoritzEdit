@@ -103,6 +103,44 @@ fn cmd_color(args: &[String], cfg: &mut Config) -> i32 {
     0
 }
 
+/// Fetch the installer of the latest release and let it replace this program.
+fn cmd_update() -> i32 {
+    let exe = std::env::current_exe()
+        .and_then(std::fs::canonicalize)
+        .unwrap_or_default();
+    let prefix = exe
+        .parent()
+        .and_then(|bin| bin.parent())
+        .map(PathBuf::from)
+        .unwrap_or_default();
+    if prefix == std::path::Path::new("/usr") {
+        eprintln!("{}", t(M::UpdatePackage));
+        return 1;
+    }
+    // another address can be given for mirrors and for testing
+    let url = std::env::var("MZED_INSTALL_URL").unwrap_or_else(|_| brand::INSTALL_URL.to_string());
+    let script = r#"
+set -e
+tmp="$(mktemp)"
+trap 'rm -f "$tmp"' EXIT
+if command -v curl >/dev/null 2>&1; then curl -fsSL "$1" -o "$tmp"
+elif command -v wget >/dev/null 2>&1; then wget -q "$1" -O "$tmp"
+else echo "mzed: curl or wget is needed" >&2; exit 1; fi
+sh "$tmp" --update --online --prefix "$2"
+"#;
+    let status = std::process::Command::new("sh")
+        .args(["-c", script, "mzed-update", &url])
+        .arg(&prefix)
+        .status();
+    match status {
+        Ok(s) if s.success() => 0,
+        _ => {
+            eprintln!("{}", t(M::UpdateFailed));
+            1
+        }
+    }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let mut cfg = Config::load();
@@ -168,6 +206,40 @@ fn main() {
                 }
             }
         }
+        Some("rights" | "rechte") => match args.get(1).map(|s| s.as_str()) {
+            Some(v @ ("words" | "symbols" | "woerter" | "wörter" | "zeichen")) => {
+                let words = !matches!(v, "symbols" | "zeichen");
+                cfg.rights_words = Some(words);
+                match cfg.save() {
+                    Ok(()) => {
+                        println!(
+                            "{}",
+                            t(if words {
+                                M::RightsWordsSet
+                            } else {
+                                M::RightsSymbolsSet
+                            })
+                        );
+                        0
+                    }
+                    Err(e) => {
+                        eprintln!("mzed: {}: {e}", config::config_path().display());
+                        1
+                    }
+                }
+            }
+            _ => {
+                eprintln!("{}", t(M::RightsArgBad));
+                2
+            }
+        },
+        Some("config" | "settings" | "einstellungen") => {
+            // the stored settings; what has not been chosen yet is left out
+            println!("# {}", config::config_path().display());
+            print!("{}", cfg.to_text());
+            0
+        }
+        Some("update") => cmd_update(),
         Some("licenses" | "lizenzen") => {
             println!("{}\n", t(M::LicenseNote));
             println!("{}\n", include_str!("../MOL1.0.txt"));

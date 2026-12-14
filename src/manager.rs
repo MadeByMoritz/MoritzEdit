@@ -86,6 +86,8 @@ pub struct Manager {
     pub panes: [Pane; 2],
     pub active: usize,
     hidden: bool,
+    /// Show rights in words instead of `rw-r--r--`.
+    words: bool,
     sort: Sort,
     msg: Option<(String, bool)>,
 }
@@ -96,6 +98,7 @@ impl Manager {
             panes: [Pane::new(left), Pane::new(right)],
             active: 0,
             hidden: cfg.hidden,
+            words: cfg.rights_words.unwrap_or(false),
             sort: Sort::parse(&cfg.sort),
             msg: None,
         };
@@ -310,11 +313,18 @@ impl Manager {
             s.put(cx_time + 1, y + 1, time_w - 1, t(M::ColModified), head);
         }
         if show_perm {
-            s.put(cx_perm + 1, y + 1, perm_w - 1, t(M::ColRights), head);
+            let title = if self.words {
+                M::ColAccess
+            } else {
+                M::ColRights
+            };
+            s.put(cx_perm + 1, y + 1, perm_w - 1, t(title), head);
         }
 
         // entries
-        let rows = h.saturating_sub(5);
+        // in words the details take two lines
+        let detail_rows = if self.words { 2 } else { 1 };
+        let rows = h.saturating_sub(4 + detail_rows);
         let mut top = pane.top.get();
         if pane.cur < top {
             top = pane.cur;
@@ -380,24 +390,51 @@ impl Manager {
                 );
             }
             if show_perm && !e.parent {
-                s.put(
-                    cx_perm + 1,
-                    ry,
-                    perm_w - 1,
-                    &fsops::perm_string(e.mode),
-                    info,
-                );
+                let rights = if self.words {
+                    t(match e.access {
+                        fsops::Access::Write => M::AccessWrite,
+                        fsops::Access::Read => M::AccessRead,
+                        fsops::Access::None => M::AccessNone,
+                    })
+                    .to_string()
+                } else {
+                    fsops::perm_string(e.mode)
+                };
+                s.put(cx_perm + 1, ry, perm_w - 1, &rights, info);
             }
         }
 
         // details of the entry under the cursor
-        let dy = y + h - 2;
+        let dy = y + h - 1 - detail_rows;
         let line = if s.utf8 { '─' } else { '-' };
         s.fill(x + 1, dy - 1, iw, 1, line, th.frame());
-        if let Some(e) = pane.current() {
-            let detail = if e.parent {
-                t(M::ParentDir).to_string()
-            } else {
+        let room = iw.saturating_sub(2);
+        match pane.current() {
+            Some(e) if e.parent => {
+                s.put(x + 2, dy, room, t(M::ParentDir), th.text());
+            }
+            Some(e) if self.words => {
+                // first line: who may do what; second line: size and date
+                let (user, group) = (fsops::user_name(e.uid), fsops::group_name(e.gid));
+                let dir = e.is_dir && !e.is_link;
+                let full = fsops::perm_words(e.mode, Some((&user, &group)), dir);
+                let rights = if str_width(&full) <= room {
+                    full
+                } else {
+                    fsops::perm_words(e.mode, None, dir)
+                };
+                s.put(x + 2, dy, room, &rights, th.text());
+                let mut d = format!(
+                    "{} B  ·  {}",
+                    fsops::grouped(e.size),
+                    fsops::fmt_time(e.mtime, true)
+                );
+                if let Some(target) = &e.target {
+                    d += &format!("  ->  {target}");
+                }
+                s.put(x + 2, dy + 1, room, &d, th.dim());
+            }
+            Some(e) => {
                 let make = |seconds: bool, owner: bool| {
                     let mut d = fsops::perm_string(e.mode);
                     if owner {
@@ -414,13 +451,13 @@ impl Manager {
                     d
                 };
                 // on a narrow side leave out the seconds, then the owner
-                let room = iw.saturating_sub(2);
-                [make(true, true), make(false, true)]
+                let detail = [make(true, true), make(false, true)]
                     .into_iter()
                     .find(|d| str_width(d) <= room)
-                    .unwrap_or_else(|| make(false, false))
-            };
-            s.put(x + 2, dy, iw.saturating_sub(2), &detail, th.text());
+                    .unwrap_or_else(|| make(false, false));
+                s.put(x + 2, dy, room, &detail, th.text());
+            }
+            None => {}
         }
 
         // bottom border: counts on the left, free space on the right
@@ -744,26 +781,62 @@ impl Manager {
             return;
         };
         let mode = std::os::unix::fs::MetadataExt::mode(&meta);
-        let now = format!("{} ({:o})", fsops::perm_string(mode), mode & 0o7777);
-        let lines = vec![tf(M::RightsAsk, &[&e.disp]), tf(M::RightsNow, &[&now])];
-        let initial = format!("{:o}", mode & 0o7777);
-        let answer = ui.input_box(
-            &|s| self.draw(s, &th),
-            t(M::RightsTitle),
-            &lines,
-            &initial,
-            true,
-            false,
-        );
-        let Some(text) = answer
-            .map(|a| a.trim().to_string())
-            .filter(|a| !a.is_empty())
-        else {
-            return;
-        };
-        let bits = match u32::from_str_radix(&text, 8) {
-            Ok(b) if b <= 0o7777 && (text.len() == 3 || text.len() == 4) => b,
-            _ => return self.fail(t(M::RightsBad).into()),
+        let is_dir = meta.is_dir();
+        let mut preset: Option<u32> = None;
+        if self.words {
+            // everyday choices first; the digits stay available
+            let now = fsops::perm_words(mode, None, is_dir);
+            let lines = vec![tf(M::RightsWho, &[&e.disp]), tf(M::RightsNow, &[&now])];
+            let mut choices = vec![
+                ('1', t(M::RightsPrivate)),
+                ('2', t(M::RightsNormal)),
+                ('3', t(M::RightsShared)),
+            ];
+            if !is_dir {
+                choices.push(('4', t(M::RightsProgram)));
+            }
+            choices.push(opt(M::OptDigits));
+            let answer = ui.choice_box(
+                &|s| self.draw(s, &th),
+                t(M::RightsTitle),
+                &lines,
+                &choices,
+                None,
+            );
+            preset = match answer {
+                Some('1') => Some(if is_dir { 0o700 } else { 0o600 }),
+                Some('2') => Some(if is_dir { 0o755 } else { 0o644 }),
+                Some('3') => Some(if is_dir { 0o775 } else { 0o664 }),
+                Some('4') => Some(0o755),
+                Some(c) if c == opt(M::OptDigits).0 => None,
+                _ => return,
+            };
+        }
+        let (bits, text) = match preset {
+            Some(bits) => (bits, format!("{bits:o}")),
+            None => {
+                let now = format!("{} ({:o})", fsops::perm_string(mode), mode & 0o7777);
+                let lines = vec![tf(M::RightsAsk, &[&e.disp]), tf(M::RightsNow, &[&now])];
+                let initial = format!("{:o}", mode & 0o7777);
+                let answer = ui.input_box(
+                    &|s| self.draw(s, &th),
+                    t(M::RightsTitle),
+                    &lines,
+                    &initial,
+                    true,
+                    false,
+                );
+                let Some(text) = answer
+                    .map(|a| a.trim().to_string())
+                    .filter(|a| !a.is_empty())
+                else {
+                    return;
+                };
+                match u32::from_str_radix(&text, 8) {
+                    Ok(b) if b <= 0o7777 && (text.len() == 3 || text.len() == 4) => (b, text),
+                    _ => return self.fail(t(M::RightsBad).into()),
+                }
+            }
         };
         let perms = <fs::Permissions as std::os::unix::fs::PermissionsExt>::from_mode(bits);
         match fs::set_permissions(&path, perms) {

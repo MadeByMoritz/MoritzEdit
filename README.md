@@ -6,8 +6,10 @@ Cool vibecoded editor with some features like Midnight Commander and nano: two f
 
 ![The editor with a selection](docs/editor.png)
 
-- **Two-pane file manager.** Size, date, rights, owner and link targets are shown; Tab switches sides; copy, move, rename and delete take one key each.
-- **Editor that works like nano**, with Ctrl+C / Ctrl+V, undo and redo, and selecting by holding Space and pressing arrow keys.
+![Searching: questions appear in the middle of the window](docs/search.png)
+
+- **Two-pane file manager.** Size, date, owner and link targets are shown, and who may read and change a file is written out in words (or as `rw-r--r--`, your choice); Tab switches sides; copy, move, rename and delete take one key each.
+- **Editor that works like nano**, with Ctrl+C / Ctrl+V, undo and redo, and Ctrl+A to select text with the arrow keys.
 - **One small static program** (about 700 KB) without dependencies. It runs on any Linux for x86-64, 64-bit ARM and 32-bit ARM (ARMv7).
 - **English or German**, switchable at any time.
 - **Your colours:** black with white text and Made by Moritz accents by default; `mzed color blue` or `mzed color #1e1e2e` changes the background, `mzed mono` switches to plain black and white.
@@ -26,19 +28,24 @@ Straight from GitHub (works once the repository is public):
 curl -fsSL https://raw.githubusercontent.com/MadeByMoritz/MoritzEdit/main/install.sh | sh
 ```
 
-Run as root, the script installs to `/usr/local/bin`; as a normal user, to `~/.local/bin`. It checks the file against `SHA256SUMS` and asks for the language. Options:
+Run as root, the script installs to `/usr/local/bin`; as a normal user, to `~/.local/bin`. It checks the file against `SHA256SUMS`, then asks for the language and for how file rights should be shown. Options:
 
 | Option | Meaning |
 |---|---|
+| `--update` | install the newest version and ask nothing |
 | `--user` | install to `~/.local/bin` even as root |
 | `--prefix DIR` | install to `DIR/bin` |
 | `--lang eng` / `--lang ger` | set the language without asking |
+| `--rights words` / `--rights symbols` | file rights in words or as `rw-r--r--` |
+| `--online` | always download, even if `dist/` is next to the script |
 | `--uninstall` | remove mzed again |
+
+To update later, run `mzed update` (or `sh update.sh` in a clone). Your settings are kept.
 
 On Debian, Ubuntu and relatives you can install the package from the [release page](../../releases/latest) instead:
 
 ```sh
-sudo apt install ./mzed_0.1.0_amd64.deb
+sudo apt install ./mzed_0.2.0_amd64.deb
 ```
 
 From source, with Rust installed: `cargo build --release`; the program is then `target/release/mzed`.
@@ -54,6 +61,9 @@ From source, with Rust installed: `cargo build --release`; the program is then `
 | `mzed lang eng` / `mzed lang ger` | language of the interface |
 | `mzed color COLOR` | background colour (see below) |
 | `mzed mono` / `mzed mbm` | two colours only / Made by Moritz accent colours |
+| `mzed rights words` / `mzed rights symbols` | file rights in words / as `rw-r--r--` |
+| `mzed config` | show the stored settings |
+| `mzed update` | install the latest version |
 | `mzed help` | all commands and all keys |
 | `mzed licenses` | license texts |
 
@@ -70,7 +80,7 @@ From source, with Rust installed: `cargo build --release`; the program is then `
 | Ctrl+U | rename |
 | Ctrl+D | delete (always asks first) |
 | Ctrl+N / Ctrl+F | new file / new folder |
-| Ctrl+B | change the rights (chmod), typed as digits |
+| Ctrl+B | change who may read and change the entry (chmod): everyday choices, or the digits |
 | Space | mark; copy, move and delete then apply to all marked entries |
 | Ctrl+W | search by name while you type |
 | Ctrl+L | go to a folder or file by typing its path (Tab completes) |
@@ -93,13 +103,13 @@ From source, with Rust installed: `cargo build --release`; the program is then `
 | Ctrl+S | save |
 | Ctrl+O | save under a name you type |
 | Ctrl+X | close; with unsaved changes it asks whether to save and then for the file name, as nano does |
-| Hold Space + arrow keys | select text (see below) |
-| Shift+arrow keys, Alt+A, Ctrl+T | select; start a selection; select everything |
+| Ctrl+A, then arrow keys | select text; Ctrl+A twice selects everything; Esc ends |
+| Shift+arrow keys | select text as well |
 | Ctrl+C | copy the selection, or the current line |
 | Ctrl+K | cut the selection, or the current line (several in a row collect the lines) |
 | Ctrl+V (or Ctrl+U) | paste |
 | Ctrl+Z / Ctrl+Y | undo / redo |
-| Ctrl+W, then Alt+W or F3 | search, next match |
+| Ctrl+W, then Alt+W or F3 | search, next match (capital letters in the search text are matched exactly) |
 | Ctrl+\ | search and replace |
 | Ctrl+L (or Ctrl+_) | go to a line, for example `120` or `120,8` |
 | Ctrl+R | insert another file |
@@ -107,19 +117,19 @@ From source, with Rust installed: `cargo build --release`; the program is then `
 | Alt+Up / Alt+Down | move the current line up / down |
 | Alt+D | duplicate the current line |
 | Alt+N | line numbers on or off |
-| Ctrl+A / Ctrl+E | start / end of the line |
+| Home / End | start / end of the line |
 | Ctrl+Left / Ctrl+Right | word by word |
 | Ctrl+G or F1 | help |
 
-Different from nano: Ctrl+C copies (nano: show position), Ctrl+V pastes (nano: next page), Ctrl+Z undoes (nano: suspend) and Ctrl+Y redoes (nano: previous page). Ctrl+X, Ctrl+O, Ctrl+W, Ctrl+\, Ctrl+K, Ctrl+U, Ctrl+R, Ctrl+G, Ctrl+A and Ctrl+E do what they do in nano.
+Different from nano: Ctrl+A starts a selection (nano: start of line), Ctrl+C copies (nano: show position), Ctrl+V pastes (nano: next page), Ctrl+Z undoes (nano: suspend) and Ctrl+Y redoes (nano: previous page). Ctrl+X, Ctrl+O, Ctrl+W, Ctrl+\, Ctrl+K, Ctrl+U, Ctrl+R, Ctrl+G and Ctrl+E do what they do in nano. Questions such as the search text appear in a box in the middle of the window.
 
 The editor keeps a file's encoding and line endings (UTF-8 or single-byte, LF or CRLF), colours common file types (shell, config files, YAML, TOML, JSON, Rust, C, Python, JavaScript, Go, PHP, SQL, Lua, HTML, Markdown and more), and copies to the terminal's clipboard as well where the terminal allows it. If the terminal goes away while there are unsaved changes, the text is kept in a `.save` file next to the original.
 
-### Selecting with Space
+### Selecting text
 
-Move the cursor to where the selection should start, hold Space and press an arrow key. The selection grows with every further arrow key; the Space you held is not typed. Ctrl+C copies, Ctrl+K cuts, Esc ends the selection.
+Move the cursor to where the selection should start and press Ctrl+A. Every arrow key now extends the selection, and the line above the keys says what to do next. Ctrl+C copies, Ctrl+K cuts, Esc ends the selection. Shift+arrow keys select as well.
 
-A terminal does not tell a program that a key is held down, so mzed decides by timing: an arrow key that follows a Space within 0.35 seconds counts as "Space held". If you type a Space and press an arrow key right away, mzed will take that for a selection too; press Esc and carry on. The time can be changed, or the feature switched off, in the settings file (`space_select_ms`, `space_select`). Shift+arrow keys always work as well.
+Selecting by holding Space and pressing an arrow key exists as an option (`space_select = on` in the settings). It is off by default: a terminal does not tell a program that a key is held down, so mzed has to guess from the timing, and slow typing then leaves Spaces behind.
 
 ## Colours
 
@@ -145,13 +155,14 @@ The font is not something mzed can set: a program in a terminal only sends chara
 | `lang` | asked on first start | `en` or `de` |
 | `color`, `textcolor` | `black`, `auto` | colours, as for `mzed color` |
 | `style` | `mbm` | `mbm` (accent colours) or `mono` (two colours only) |
+| `rights` | asked on first start | `words` or `symbols` |
 | `tabsize` | `4` | width of a tab |
 | `autoindent` | `on` | new lines start with the indentation of the line above |
 | `linenumbers` | `off` | show line numbers in the editor |
 | `syntax` | `on` | colour file types |
 | `hidden` | `off` | show hidden files |
 | `sort` | `name` | `name`, `size`, `time` or `ext` |
-| `space_select` | `on` | select with Space held down |
+| `space_select` | `off` | also select with Space held down plus arrow keys |
 | `space_select_ms` | `350` | how long after a Space an arrow key still counts as held |
 
 ## Build the release files
@@ -163,15 +174,17 @@ The font is not something mzed can set: a program in a terminal only sends chara
 mzed zeigt zwei Ordner nebeneinander und öffnet Dateien mit Enter in einem einfachen Editor, der sich wie nano bedient. Alles läuft im Terminal.
 
 ```sh
-sh install.sh        # installieren (fragt nach der Sprache)
+sh install.sh        # installieren (fragt nach Sprache und Rechte-Anzeige)
 mzed                 # starten
 mzed lang ger        # Oberfläche auf Deutsch
 mzed color blue      # Hintergrundfarbe ändern
 mzed mono            # nur Schwarz und Weiß (zurück: mzed mbm)
+mzed rights words    # Dateirechte in Wörtern (oder: symbols)
+mzed update          # auf die neueste Version bringen
 mzed help            # alle Befehle und Tasten
 ```
 
-Die wichtigsten Tasten: Tab wechselt die Seite, Enter öffnet, Strg+K kopiert auf die andere Seite, Strg+V verschiebt, Strg+U benennt um, Strg+D löscht. Im Editor: Strg+S speichert, Strg+X schließt, Leertaste halten und Pfeiltasten drücken wählt Text aus, Strg+C kopiert, Strg+V fügt ein, Strg+Z macht rückgängig. Strg+G zeigt in beiden Ansichten die Hilfe.
+Die wichtigsten Tasten: Tab wechselt die Seite, Enter öffnet, Strg+K kopiert auf die andere Seite, Strg+V verschiebt, Strg+U benennt um, Strg+D löscht. Im Editor: Strg+S speichert, Strg+X schließt, Strg+A und dann die Pfeiltasten wählen Text aus, Strg+C kopiert, Strg+V fügt ein, Strg+Z macht rückgängig. Strg+G zeigt in beiden Ansichten die Hilfe.
 
 ## Credits and license
 

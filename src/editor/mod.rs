@@ -13,10 +13,10 @@ use std::time::{Duration, Instant};
 use crate::config::Config;
 use crate::fsops;
 use crate::i18n::{opt, t, tf, M};
-use crate::keys::{Key, K};
+use crate::keys::K;
 use crate::term::{char_width, clip_left, str_width, Screen};
 use crate::theme::Theme;
-use crate::ui::{self, expand_tilde, Ev, PromptEnd, Ui};
+use crate::ui::{self, expand_tilde, Ev, Ui};
 use buffer::{Buffer, Change, Enc, History, Kind, Pos};
 use select::SpaceRun;
 use syntax::Tok;
@@ -66,7 +66,6 @@ pub struct Editor {
     run: Option<SpaceRun>,
     cut_streak: bool,
     query: String,
-    case_sensitive: bool,
     lang: Option<&'static syntax::Lang>,
     /// Per line: does it start inside a block comment? Filled on demand.
     blocks: RefCell<Vec<bool>>,
@@ -191,7 +190,6 @@ impl Editor {
             run: None,
             cut_streak: false,
             query: String::new(),
-            case_sensitive: false,
             lang: None,
             blocks: RefCell::new(Vec::new()),
             numbers: cfg.linenumbers,
@@ -624,8 +622,14 @@ impl Editor {
         self.keep_want();
     }
 
+    /// Upper and lower case only matter if the search text itself contains
+    /// an upper-case letter.
+    fn exact_case(&self) -> bool {
+        self.query.chars().any(char::is_uppercase)
+    }
+
     fn find(&self, from: Pos, needle: &[char]) -> Option<(Pos, Pos, bool)> {
-        let case = self.case_sensitive;
+        let case = self.exact_case();
         let n = self.buf.lines.len();
         for step in 0..=n {
             let row = (from.row + step) % n;
@@ -641,9 +645,10 @@ impl Editor {
     }
 
     fn needle(&self) -> Vec<char> {
+        let exact = self.exact_case();
         self.query
             .chars()
-            .map(|c| if self.case_sensitive { c } else { lower(c) })
+            .map(|c| if exact { c } else { lower(c) })
             .collect()
     }
 
@@ -665,52 +670,54 @@ impl Editor {
         }
     }
 
-    /// Ask for the search text. Returns false if the prompt was cancelled.
-    fn ask_query(&mut self, ui: &mut Ui, label: M) -> bool {
+    /// One-line question in a dialog in the middle of the window.
+    fn ask(
+        &mut self,
+        ui: &mut Ui,
+        title: M,
+        label: M,
+        initial: &str,
+        fresh: bool,
+        paths: bool,
+    ) -> Option<String> {
         let th = ui.theme;
-        let mut typed = String::new();
-        let toggle = Key {
-            k: K::Char('c'),
-            ctrl: false,
-            alt: true,
-            shift: false,
-        };
-        loop {
-            let mut lab = t(label).to_string();
-            if self.case_sensitive {
-                lab += t(M::CaseTag);
+        let lines = vec![t(label).to_string()];
+        let this = &*self;
+        ui.input_box(
+            &|s| this.draw(s, &th),
+            t(title),
+            &lines,
+            initial,
+            fresh,
+            paths,
+        )
+    }
+
+    /// Yes/no style question in a dialog; returns the index of the answer.
+    fn choose(
+        &mut self,
+        ui: &mut Ui,
+        title: M,
+        question: &str,
+        choices: &[(char, &str)],
+    ) -> Option<usize> {
+        let th = ui.theme;
+        let lines = vec![question.to_string()];
+        let this = &*self;
+        let answer = ui.choice_box(&|s| this.draw(s, &th), t(title), &lines, choices, None);
+        choices.iter().position(|c| Some(c.0) == answer)
+    }
+
+    /// Ask for the search text; the last one is offered again. Returns false
+    /// if the dialog was cancelled.
+    fn ask_query(&mut self, ui: &mut Ui, title: M) -> bool {
+        let last = self.query.clone();
+        match self.ask(ui, title, M::SearchAsk, &last, true, false) {
+            Some(text) if !text.is_empty() => {
+                self.query = text;
+                true
             }
-            if !self.query.is_empty() {
-                lab += &format!(" [{}]", self.query);
-            }
-            let hints = [
-                ("Enter", t(M::KAccept)),
-                ("Esc", t(M::KCancel)),
-                ("Alt+C", t(M::KCase)),
-            ];
-            let this = &*self;
-            let end = ui.prompt_line(
-                &|s| this.draw(s, &th),
-                &lab,
-                &typed,
-                false,
-                false,
-                &hints,
-                &[toggle],
-            );
-            match end {
-                PromptEnd::Text(s) => {
-                    if !s.is_empty() {
-                        self.query = s;
-                    }
-                    return !self.query.is_empty();
-                }
-                PromptEnd::Extra(s) => {
-                    typed = s;
-                    self.case_sensitive = !self.case_sensitive;
-                }
-                PromptEnd::Cancel => return false,
-            }
+            _ => false,
         }
     }
 
@@ -726,29 +733,18 @@ impl Editor {
         if !self.ask_query(ui, M::ReplaceLabel) {
             return self.say(t(M::Cancelled).into());
         }
-        let th = ui.theme;
-        let hints = [("Enter", t(M::KAccept)), ("Esc", t(M::KCancel))];
-        let this = &*self;
-        let end = ui.prompt_line(
-            &|s| this.draw(s, &th),
-            t(M::ReplaceWith),
-            "",
-            false,
-            false,
-            &hints,
-            &[],
-        );
-        let PromptEnd::Text(with) = end else {
+        let Some(with) = self.ask(ui, M::ReplaceLabel, M::ReplaceWith, "", false, false) else {
             return self.say(t(M::Cancelled).into());
         };
         let needle = self.needle();
+        let exact = self.exact_case();
         let mut remaining: usize = self
             .buf
             .lines
             .iter()
             .map(|l| {
                 let (mut c, mut from) = (0, 0);
-                while let Some((_, b)) = find_in_line(l, from, &needle, self.case_sensitive) {
+                while let Some((_, b)) = find_in_line(l, from, &needle, exact) {
                     c += 1;
                     from = b;
                 }
@@ -767,14 +763,14 @@ impl Editor {
             remaining -= 1;
             let mut yes = all;
             if !all {
+                // show the match selected while asking
                 self.anchor = Some(a);
                 self.cur = b;
                 self.keep_want();
                 let choices = [opt(M::OptYes), opt(M::OptNo), opt(M::OptAll)];
-                let this = &*self;
-                let answer = ui.ask_line(&|s| this.draw(s, &th), t(M::ReplaceAsk), &choices);
+                let answer = self.choose(ui, M::ReplaceLabel, t(M::ReplaceAsk), &choices);
                 self.unselect();
-                match choices.iter().position(|c| Some(c.0) == answer) {
+                match answer {
                     Some(0) => yes = true,
                     Some(1) => {}
                     Some(2) => {
@@ -798,18 +794,7 @@ impl Editor {
     }
 
     fn goto_prompt(&mut self, ui: &mut Ui) {
-        let th = ui.theme;
-        let hints = [("Enter", t(M::KAccept)), ("Esc", t(M::KCancel))];
-        let this = &*self;
-        let PromptEnd::Text(s) = ui.prompt_line(
-            &|s| this.draw(s, &th),
-            t(M::GotoLine),
-            "",
-            false,
-            false,
-            &hints,
-            &[],
-        ) else {
+        let Some(s) = self.ask(ui, M::GotoLineTitle, M::GotoLine, "", false, false) else {
             return;
         };
         let mut parts = s.split([',', ':', ' ']).filter(|p| !p.is_empty());
@@ -826,22 +811,7 @@ impl Editor {
     }
 
     fn insert_file(&mut self, ui: &mut Ui, now: Instant) {
-        let th = ui.theme;
-        let hints = [
-            ("Enter", t(M::KAccept)),
-            ("Esc", t(M::KCancel)),
-            ("Tab", t(M::KComplete)),
-        ];
-        let this = &*self;
-        let PromptEnd::Text(name) = ui.prompt_line(
-            &|s| this.draw(s, &th),
-            t(M::InsertFile),
-            "",
-            false,
-            true,
-            &hints,
-            &[],
-        ) else {
+        let Some(name) = self.ask(ui, M::InsertFile, M::InsertFileAsk, "", false, true) else {
             return;
         };
         if name.trim().is_empty() {
@@ -899,40 +869,22 @@ impl Editor {
         let target = match (&self.path, ask_name) {
             (Some(p), false) => p.clone(),
             _ => {
-                let th = ui.theme;
                 let initial = self
                     .path
                     .as_ref()
                     .map(|p| p.display().to_string())
                     .unwrap_or_default();
-                let hints = [
-                    ("Enter", t(M::KSave)),
-                    ("Esc", t(M::KCancel)),
-                    ("Tab", t(M::KComplete)),
-                ];
-                let this = &*self;
-                let PromptEnd::Text(name) = ui.prompt_line(
-                    &|s| this.draw(s, &th),
-                    t(M::WriteName),
-                    &initial,
-                    false,
-                    true,
-                    &hints,
-                    &[],
-                ) else {
+                let name = self.ask(ui, M::WriteName, M::WriteNameAsk, &initial, false, true);
+                let Some(name) = name.map(|n| n.trim().to_string()).filter(|n| !n.is_empty())
+                else {
                     self.say(t(M::Cancelled).into());
                     return false;
                 };
-                if name.trim().is_empty() {
-                    self.say(t(M::Cancelled).into());
-                    return false;
-                }
-                let target = self.resolve(name.trim());
+                let target = self.resolve(&name);
                 if self.path.as_deref() != Some(target.as_path()) && target.exists() {
                     let choices = [opt(M::OptYes), opt(M::OptNo)];
                     let q = tf(M::OverwriteAsk, &[&target.display().to_string()]);
-                    let this = &*self;
-                    if ui.ask_line(&|s| this.draw(s, &th), &q, &choices) != Some(choices[0].0) {
+                    if self.choose(ui, M::WriteName, &q, &choices) != Some(0) {
                         self.say(t(M::Cancelled).into());
                         return false;
                     }
@@ -947,12 +899,9 @@ impl Editor {
         if !self.modified() {
             return Action::Close;
         }
-        let th = ui.theme;
         let choices = [opt(M::OptYes), opt(M::OptNo)];
-        let this = &*self;
-        let answer = ui.ask_line(&|s| this.draw(s, &th), t(M::SaveAsk), &choices);
-        match answer {
-            Some(c) if c == choices[0].0 => {
+        match self.choose(ui, M::KCloseFile, t(M::SaveAsk), &choices) {
+            Some(0) => {
                 // as in nano: confirm the file name, then write
                 if self.save(ui, true) {
                     Action::Close
@@ -1127,7 +1076,7 @@ impl Editor {
                 '_' | 'l' => self.goto_prompt(ui),
                 'g' => self.help(ui),
                 'r' => self.insert_file(ui, at),
-                'a' => self.go(Mv::Home, false),
+                'a' => self.toggle_mark(),
                 'e' => self.go(Mv::End, false),
                 'p' => self.go(Mv::Up, false),
                 'n' => self.go(Mv::Down, false),
@@ -1139,13 +1088,6 @@ impl Editor {
                     }
                 }
                 ' ' => self.toggle_mark(),
-                't' => {
-                    self.anchor = Some(Pos::new(0, 0));
-                    self.cur = self.buf.end();
-                    self.sticky = true;
-                    self.keep_want();
-                    self.say(t(M::AllSelected).into());
-                }
                 _ => {}
             },
             K::Char(c) if k.alt && !k.ctrl => match c.to_ascii_lowercase() {
@@ -1220,14 +1162,20 @@ impl Editor {
         }
     }
 
+    /// Start selecting at the cursor. Pressed again right away it selects
+    /// the whole text; pressed with a selection it ends it.
     fn toggle_mark(&mut self) {
-        if self.anchor.is_some() && self.sticky {
+        if self.sticky && self.anchor == Some(self.cur) {
+            self.anchor = Some(Pos::new(0, 0));
+            self.cur = self.buf.end();
+            self.keep_want();
+            self.say(t(M::AllSelected).into());
+        } else if self.sticky && self.anchor.is_some() {
             self.unselect();
             self.say(t(M::MarkOff).into());
         } else {
             self.anchor = Some(self.cur);
             self.sticky = true;
-            self.say(t(M::MarkOn).into());
         }
     }
 
@@ -1405,7 +1353,9 @@ impl Editor {
         }
         s.set_cursor(gutter + cur_vis - left, 1 + self.cur.row - top);
 
-        // status line and keys
+        // a rule between text and keys; messages sit in the middle of it
+        let rule = if s.utf8 { '─' } else { '-' };
+        s.fill(0, h - 3, w, 1, rule, th.frame());
         let hint = (t(M::Selecting).to_string(), false);
         let selecting = self.sticky && self.anchor.is_some();
         if let Some((text, err)) = self
@@ -1414,7 +1364,7 @@ impl Editor {
             .or(if selecting { Some(&hint) } else { None })
         {
             let st = if *err { th.error() } else { th.text().bold() };
-            let text = format!("[ {text} ]");
+            let text = format!(" {text} ");
             let x = w.saturating_sub(str_width(&text)) / 2;
             s.put(x, h - 3, w, &text, st);
         }
@@ -1424,15 +1374,15 @@ impl Editor {
             &[
                 ("^X", t(M::KCloseFile)),
                 ("^S", t(M::KSave)),
-                ("^O", t(M::KWriteOut)),
+                ("^A", t(M::KSelect)),
+                ("^C", t(M::KCopyText)),
+                ("^K", t(M::KCut)),
+                ("^V", t(M::KPaste)),
                 ("^W", t(M::KSearch)),
                 ("^\\", t(M::KReplace)),
-                ("^L", t(M::KGotoLine)),
-                ("^K", t(M::KCut)),
-                ("^C", t(M::KCopyText)),
-                ("^V", t(M::KPaste)),
                 ("^Z", t(M::KUndo)),
                 ("^Y", t(M::KRedo)),
+                ("^L", t(M::KGotoLine)),
                 ("^G", t(M::KHelp)),
             ],
         );
@@ -1452,6 +1402,7 @@ pub fn set_tab(n: usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::keys::Key;
 
     fn ed(text: &str) -> Editor {
         let mut e =

@@ -102,6 +102,18 @@ fn choose_language(ui: &mut Ui, cfg: &mut Config) {
     let _ = cfg.save();
 }
 
+/// Ask once how file rights should be shown.
+fn choose_rights(ui: &mut Ui, cfg: &mut Config) {
+    let lines = vec![t(M::ChooseRightsAsk).to_string()];
+    let choices = [
+        ('1', t(M::ChooseRightsWords)),
+        ('2', t(M::ChooseRightsSymbols)),
+    ];
+    let answer = ui.choice_box(&|_| {}, t(M::ChooseRights), &lines, &choices, Some('1'));
+    cfg.rights_words = Some(answer != Some('2'));
+    let _ = cfg.save();
+}
+
 pub fn run(start: Start, mut cfg: Config) -> i32 {
     let theme = Theme::new(cfg.color, cfg.text_color, cfg.mono);
     let mut ui = match Ui::new(theme) {
@@ -113,6 +125,9 @@ pub fn run(start: Start, mut cfg: Config) -> i32 {
     };
     if cfg.lang.is_none() {
         choose_language(&mut ui, &mut cfg);
+    }
+    if cfg.rights_words.is_none() {
+        choose_rights(&mut ui, &mut cfg);
     }
     editor::set_tab(cfg.tabsize);
 

@@ -10,7 +10,7 @@ use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use crate::i18n::{lang, Lang};
+use crate::i18n::{lang, t, Lang, M};
 
 #[derive(Clone, Debug)]
 pub struct Entry {
@@ -31,6 +31,86 @@ pub struct Entry {
     pub uid: u32,
     pub gid: u32,
     pub target: Option<String>,
+    /// What the person running mzed may do with it.
+    pub access: Access,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Access {
+    None,
+    Read,
+    Write,
+}
+
+/// User and groups of this process, looked up once.
+fn identity() -> &'static (u32, Vec<u32>) {
+    static ID: std::sync::OnceLock<(u32, Vec<u32>)> = std::sync::OnceLock::new();
+    ID.get_or_init(|| {
+        // SAFETY: plain queries; the buffer is as large as we say.
+        unsafe {
+            let mut groups = vec![0 as libc::gid_t; 256];
+            let n = libc::getgroups(groups.len() as libc::c_int, groups.as_mut_ptr());
+            groups.truncate(n.max(0) as usize);
+            groups.push(libc::getegid());
+            (libc::geteuid(), groups)
+        }
+    })
+}
+
+/// Read/write access of the current user according to the permission bits.
+pub fn access_of(mode: u32, uid: u32, gid: u32) -> Access {
+    let (me, groups) = identity();
+    let bits = if *me == 0 {
+        6
+    } else if *me == uid {
+        (mode >> 6) & 7
+    } else if groups.contains(&gid) {
+        (mode >> 3) & 7
+    } else {
+        mode & 7
+    };
+    if bits & 2 != 0 {
+        Access::Write
+    } else if bits & 4 != 0 {
+        Access::Read
+    } else {
+        Access::None
+    }
+}
+
+/// The three permission groups spelled out, for example
+/// `Owner root: read, write · Group root: read · Others: read`.
+pub fn perm_words(mode: u32, owner: Option<(&str, &str)>, is_dir: bool) -> String {
+    let part = |bits: u32| -> String {
+        let mut v = Vec::new();
+        if bits & 4 != 0 {
+            v.push(t(M::PermRead));
+        }
+        if bits & 2 != 0 {
+            v.push(t(M::PermWrite));
+        }
+        if bits & 1 != 0 {
+            v.push(t(if is_dir { M::PermEnter } else { M::PermRun }));
+        }
+        if v.is_empty() {
+            t(M::PermNothing).to_string()
+        } else {
+            v.join(", ")
+        }
+    };
+    let who = |label: M, name: Option<&str>| match name {
+        Some(n) => format!("{} {n}", t(label)),
+        None => t(label).to_string(),
+    };
+    format!(
+        "{}: {} · {}: {} · {}: {}",
+        who(M::PermOwner, owner.map(|o| o.0)),
+        part((mode >> 6) & 7),
+        who(M::PermGroup, owner.map(|o| o.1)),
+        part((mode >> 3) & 7),
+        t(M::PermOthers),
+        part(mode & 7)
+    )
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -117,10 +197,11 @@ pub fn list_dir(dir: &Path, show_hidden: bool, sort: Sort) -> io::Result<Vec<Ent
             target: if is_link {
                 fs::read_link(&path)
                     .ok()
-                    .map(|t| t.to_string_lossy().into_owned())
+                    .map(|l| l.to_string_lossy().into_owned())
             } else {
                 None
             },
+            access: access_of(meta.mode(), meta.uid(), meta.gid()),
         });
     }
     out.sort_by(|a, b| {
@@ -158,6 +239,10 @@ pub fn list_dir(dir: &Path, show_hidden: bool, sort: Sort) -> io::Result<Vec<Ent
                 uid: meta.as_ref().map(|m| m.uid()).unwrap_or(0),
                 gid: meta.as_ref().map(|m| m.gid()).unwrap_or(0),
                 target: None,
+                access: meta
+                    .as_ref()
+                    .map(|m| access_of(m.mode(), m.uid(), m.gid()))
+                    .unwrap_or(Access::None),
             },
         );
     }
@@ -642,5 +727,8 @@ mod tests {
         assert!(human_size(1536).starts_with("1"));
         assert!(is_inside(Path::new("/usr/bin"), Path::new("/usr")));
         assert!(!is_inside(Path::new("/usr"), Path::new("/usr/bin")));
+        let words = perm_words(0o640, None, false);
+        assert_eq!(words.matches(':').count(), 3);
+        assert_eq!(words.matches(',').count(), 1, "{words}");
     }
 }
