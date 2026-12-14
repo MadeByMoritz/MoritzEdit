@@ -149,17 +149,19 @@ messages! {
     PermOwner: "Owner", "Besitzer";
     PermGroup: "Group", "Gruppe";
     PermOthers: "Others", "Andere";
-    PermRead: "read", "lesen";
-    PermWrite: "change", "ändern";
-    PermRun: "run", "ausführen";
-    PermEnter: "open", "öffnen";
-    PermNothing: "nothing", "nichts";
+    PermEveryoneElse: "everyone else", "alle anderen";
+    PermAll: "Everyone", "Alle";
+    PermExec: "executable", "ausführbar";
+    LevelChange: "change", "ändern";
+    LevelRead: "read", "lesen";
+    LevelWriteOnly: "write only", "nur schreiben";
+    LevelNone: "nothing", "nichts";
     DirTag: "DIR", "ORDNER";
     ParentDir: "Parent folder", "Übergeordneter Ordner";
-    SortName: "by name", "nach Name";
-    SortSize: "by size", "nach Größe";
-    SortTime: "by date", "nach Datum";
-    SortExt: "by type", "nach Typ";
+    SortName: "sorted by name", "sortiert nach Name";
+    SortSize: "sorted by size", "sortiert nach Größe";
+    SortTime: "sorted by date", "sortiert nach Datum";
+    SortExt: "sorted by type", "sortiert nach Typ";
     Items: "{0} items", "{0} Einträge";
     Item1: "1 item", "1 Eintrag";
     NItems: "{0} items", "{0} Einträge";
@@ -264,7 +266,7 @@ messages! {
     // --- command line ------------------------------------------------------
     ChooseRights: "File rights", "Dateirechte";
     ChooseRightsAsk: "How should mzed show who may read and change a file?", "Wie soll mzed zeigen, wer eine Datei lesen und ändern darf?";
-    ChooseRightsWords: "In words:  Owner: read, change · Group: read · Others: read", "In Wörtern:  Besitzer: lesen, ändern · Gruppe: lesen · Andere: lesen";
+    ChooseRightsWords: "In words:  Owner: change · everyone else: read", "In Wörtern:  Besitzer: ändern · alle anderen: lesen";
     ChooseRightsSymbols: "As symbols, the Unix way:  rw-r--r--", "Als Zeichen, wie unter Unix üblich:  rw-r--r--";
     RightsWordsSet: "File rights are shown in words. Unix symbols with: mzed rights symbols", "Dateirechte werden in Wörtern gezeigt. Unix-Zeichen mit: mzed rights symbols";
     RightsSymbolsSet: "File rights are shown as rw-r--r--. In words with: mzed rights words", "Dateirechte werden als rw-r--r-- gezeigt. In Wörtern mit: mzed rights words";
@@ -354,7 +356,8 @@ Two folders side by side. The bright frame marks the side you are on.
   Ctrl+Y   add up the size of the folder under the cursor
   ~        go to your home folder
   Ctrl+R   read both folders again
-  Ctrl+S   sort by name, size, date or type
+  Ctrl+S   sort by name, size, date or type (shown at the top
+           right of each side unless it is by name)
   Ctrl+A   show or hide hidden files
 
 # Other
@@ -401,7 +404,8 @@ Zwei Ordner nebeneinander. Der helle Rahmen zeigt, auf welcher Seite du bist.
   Strg+Y   Größe des Ordners unter dem Cursor zusammenzählen
   ~        in den eigenen Home-Ordner springen
   Strg+R   beide Ordner neu einlesen
-  Strg+S   sortieren nach Name, Größe, Datum oder Typ
+  Strg+S   sortieren nach Name, Größe, Datum oder Typ (steht oben
+           rechts an jeder Seite, außer bei Name)
   Strg+A   versteckte Dateien ein- oder ausblenden
 
 # Sonstiges

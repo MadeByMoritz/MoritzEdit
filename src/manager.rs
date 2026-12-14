@@ -280,7 +280,12 @@ impl Manager {
             Sort::Time => t(M::SortTime),
             Sort::Ext => t(M::SortExt),
         };
-        let sort_tag = format!(" {sort_name} ");
+        // the usual order needs no label
+        let sort_tag = if self.sort == Sort::Name {
+            String::new()
+        } else {
+            format!(" {sort_name} ")
+        };
         let path_w = iw.saturating_sub(str_width(&sort_tag) + 3);
         let path = format!(
             " {} ",
@@ -573,6 +578,19 @@ impl Manager {
                     self.sort = self.sort.next();
                     cfg.sort = self.sort.code().into();
                     self.refresh();
+                    let name = match self.sort {
+                        Sort::Name => M::SortName,
+                        Sort::Size => M::SortSize,
+                        Sort::Time => M::SortTime,
+                        Sort::Ext => M::SortExt,
+                    };
+                    let text = t(name);
+                    let mut first = text.chars();
+                    let capital: String = first
+                        .next()
+                        .map(|c| c.to_uppercase().collect::<String>())
+                        .unwrap_or_default();
+                    self.say(format!("{capital}{}", first.as_str()));
                     return Action::SaveConfig;
                 }
                 'o' => self.open_opposite(),

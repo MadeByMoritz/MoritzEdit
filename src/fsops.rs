@@ -78,39 +78,51 @@ pub fn access_of(mode: u32, uid: u32, gid: u32) -> Access {
     }
 }
 
-/// The three permission groups spelled out, for example
-/// `Owner root: read, write · Group root: read · Others: read`.
+/// Who may do what, in few words, for example
+/// `Owner root: change · everyone else: read`.
+///
+/// "change" includes reading. Group and others are named separately only
+/// when they differ; a file that may be run gets "executable" at the end.
 pub fn perm_words(mode: u32, owner: Option<(&str, &str)>, is_dir: bool) -> String {
-    let part = |bits: u32| -> String {
-        let mut v = Vec::new();
-        if bits & 4 != 0 {
-            v.push(t(M::PermRead));
-        }
-        if bits & 2 != 0 {
-            v.push(t(M::PermWrite));
-        }
-        if bits & 1 != 0 {
-            v.push(t(if is_dir { M::PermEnter } else { M::PermRun }));
-        }
-        if v.is_empty() {
-            t(M::PermNothing).to_string()
-        } else {
-            v.join(", ")
-        }
+    let level = |bits: u32| {
+        t(match (bits & 4 != 0, bits & 2 != 0) {
+            (true, true) => M::LevelChange,
+            (false, true) => M::LevelWriteOnly,
+            (true, false) => M::LevelRead,
+            (false, false) => M::LevelNone,
+        })
     };
     let who = |label: M, name: Option<&str>| match name {
         Some(n) => format!("{} {n}", t(label)),
         None => t(label).to_string(),
     };
-    format!(
-        "{}: {} · {}: {} · {}: {}",
-        who(M::PermOwner, owner.map(|o| o.0)),
-        part((mode >> 6) & 7),
-        who(M::PermGroup, owner.map(|o| o.1)),
-        part((mode >> 3) & 7),
-        t(M::PermOthers),
-        part(mode & 7)
-    )
+    let (u, g, o) = ((mode >> 6) & 7, (mode >> 3) & 7, mode & 7);
+    let same = |a: u32, b: u32| a & 6 == b & 6;
+    let mut out = if same(u, g) && same(g, o) {
+        format!("{}: {}", t(M::PermAll), level(u))
+    } else if same(g, o) {
+        format!(
+            "{}: {} · {}: {}",
+            who(M::PermOwner, owner.map(|x| x.0)),
+            level(u),
+            t(M::PermEveryoneElse),
+            level(g)
+        )
+    } else {
+        format!(
+            "{}: {} · {}: {} · {}: {}",
+            who(M::PermOwner, owner.map(|x| x.0)),
+            level(u),
+            who(M::PermGroup, owner.map(|x| x.1)),
+            level(g),
+            t(M::PermOthers),
+            level(o)
+        )
+    };
+    if !is_dir && mode & 0o111 != 0 {
+        out += &format!(" · {}", t(M::PermExec));
+    }
+    out
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -727,8 +739,27 @@ mod tests {
         assert!(human_size(1536).starts_with("1"));
         assert!(is_inside(Path::new("/usr/bin"), Path::new("/usr")));
         assert!(!is_inside(Path::new("/usr"), Path::new("/usr/bin")));
-        let words = perm_words(0o640, None, false);
-        assert_eq!(words.matches(':').count(), 3);
-        assert_eq!(words.matches(',').count(), 1, "{words}");
+        crate::i18n::set_lang(Lang::En);
+        assert_eq!(
+            perm_words(0o644, Some(("root", "staff")), false),
+            "Owner root: change · everyone else: read"
+        );
+        assert_eq!(
+            perm_words(0o640, None, false),
+            "Owner: change · Group: read · Others: nothing"
+        );
+        assert_eq!(
+            perm_words(0o755, None, false),
+            "Owner: change · everyone else: read · executable"
+        );
+        assert_eq!(
+            perm_words(0o755, None, true),
+            "Owner: change · everyone else: read"
+        );
+        assert_eq!(perm_words(0o666, None, false), "Everyone: change");
+        assert_eq!(
+            perm_words(0o600, None, false),
+            "Owner: change · everyone else: nothing"
+        );
     }
 }

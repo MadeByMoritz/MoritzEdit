@@ -47,7 +47,7 @@ An update goes to wherever mzed is installed and keeps your settings.
 On Debian, Ubuntu and relatives you can install the package from the [release page](../../releases/latest) instead:
 
 ```sh
-sudo apt install ./mzed_0.2.2_amd64.deb
+sudo apt install ./mzed_0.2.3_amd64.deb
 ```
 
 From source, with Rust installed: `cargo build --release`; the program is then `target/release/mzed`.

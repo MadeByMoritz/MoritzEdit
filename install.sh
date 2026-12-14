@@ -171,11 +171,11 @@ fi
 if [ -z "$RIGHTS_CHOICE" ] && [ "$ASK" = 1 ] && ! has rights; then
     if [ "$LANG_CHOICE" = ger ]; then
         say "Dateirechte anzeigen als:"
-        say "  [1] Wörter:   Besitzer: lesen, ändern · Gruppe: lesen · Andere: lesen"
+        say "  [1] Wörter:   Besitzer: ändern · alle anderen: lesen"
         say "  [2] Zeichen:  rw-r--r--"
     else
         say "Show file rights as:"
-        say "  [1] words:    Owner: read, change · Group: read · Others: read"
+        say "  [1] words:    Owner: change · everyone else: read"
         say "  [2] symbols:  rw-r--r--"
     fi
     printf '  > ' >/dev/tty
