@@ -249,6 +249,7 @@ impl Manager {
                 ("^D", t(M::KDelete)),
                 ("^N", t(M::KNewFile)),
                 ("^F", t(M::KNewDir)),
+                ("^O", t(M::KOpposite)),
                 ("^W", t(M::KSearch)),
                 ("^L", t(M::KGoto)),
             ],
@@ -574,12 +575,7 @@ impl Manager {
                     self.refresh();
                     return Action::SaveConfig;
                 }
-                'e' => {
-                    let dir = self.pane().dir.clone();
-                    self.active = 1 - self.active;
-                    self.cd(dir, None);
-                    self.active = 1 - self.active;
-                }
+                'o' => self.open_opposite(),
                 't' => return Action::Shell(self.pane().dir.clone()),
                 _ => {}
             },
@@ -595,6 +591,24 @@ impl Manager {
             _ => {}
         }
         Action::None
+    }
+
+    /// Show the folder under the cursor on the other side. On a file, the
+    /// other side shows this folder with the file selected.
+    fn open_opposite(&mut self) {
+        let dir = self.pane().dir.clone();
+        let (target, select) = match self.pane().current() {
+            Some(e) if e.parent => (dir.parent().map(Path::to_path_buf).unwrap_or(dir), None),
+            Some(e) if e.is_dir => (dir.join(&e.name), None),
+            Some(e) => (dir, Some(e.name.clone())),
+            None => (dir, None),
+        };
+        self.active = 1 - self.active;
+        self.cd(target.clone(), select);
+        self.active = 1 - self.active;
+        if self.msg.is_none() {
+            self.say(tf(M::OppositeOpened, &[&pretty_path(&target)]));
+        }
     }
 
     fn toggle_mark(&mut self) {

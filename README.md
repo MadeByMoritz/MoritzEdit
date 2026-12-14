@@ -53,7 +53,7 @@ An update goes to wherever mzed is installed and keeps your settings.
 On Debian, Ubuntu and relatives you can install the package from the [release page](../../releases/latest) instead:
 
 ```sh
-sudo apt install ./mzed_0.2.1_amd64.deb
+sudo apt install ./mzed_0.2.2_amd64.deb
 ```
 
 From source, with Rust installed: `cargo build --release`; the program is then `target/release/mzed`.
@@ -92,7 +92,7 @@ From source, with Rust installed: `cargo build --release`; the program is then `
 | Space | mark; copy, move and delete then apply to all marked entries |
 | Ctrl+W | search by name while you type |
 | Ctrl+L | go to a folder or file by typing its path (Tab completes) |
-| Ctrl+E | show this folder on the other side as well |
+| Ctrl+O | open the folder under the cursor on the other side (on a file: show this folder there) |
 | Ctrl+S | sort by name, size, date or type |
 | Ctrl+A | show or hide hidden files |
 | Ctrl+Y | add up the size of the folder under the cursor |

@@ -198,6 +198,8 @@ impl Ui {
         choices: &[(char, &str)],
         default: Option<char>,
     ) -> Option<char> {
+        // the answer the arrow keys are on; Enter takes it
+        let mut marked: Option<usize> = default.and_then(|d| choices.iter().position(|c| c.0 == d));
         loop {
             self.screen.clear();
             bg(&mut self.screen);
@@ -220,58 +222,62 @@ impl Ui {
             let mut bx = x;
             for (i, (key, label)) in choices.iter().enumerate() {
                 let k = format!("[{}]", key.to_uppercase());
-                let st = if Some(*key) == default {
-                    self.theme.bar().bold()
+                let on = marked == Some(i);
+                let (kst, lst) = if on {
+                    (self.theme.bar().bold(), self.theme.bar())
                 } else {
-                    self.theme.key()
+                    (self.theme.key(), self.theme.text())
                 };
-                if stacked {
-                    let used = self.screen.put(x, by + i, w, &k, st);
-                    self.screen.put(
-                        x + used + 1,
-                        by + i,
-                        w.saturating_sub(used + 1),
-                        label,
-                        self.theme.text(),
-                    );
+                let (cx, cy, room) = if stacked {
+                    (x, by + i, w)
                 } else {
-                    bx += self.screen.put(bx, by, (x + w).saturating_sub(bx), &k, st) + 1;
-                    bx += self.screen.put(
-                        bx,
-                        by,
-                        (x + w).saturating_sub(bx),
-                        label,
-                        self.theme.text(),
-                    ) + 3;
-                }
+                    (bx, by, (x + w).saturating_sub(bx))
+                };
+                let used = self.screen.put(cx, cy, room, &k, kst);
+                let gap = self
+                    .screen
+                    .put(cx + used, cy, room.saturating_sub(used), " ", lst);
+                let lw = self.screen.put(
+                    cx + used + gap,
+                    cy,
+                    room.saturating_sub(used + gap),
+                    label,
+                    lst,
+                );
+                bx += used + gap + lw + 3;
             }
             self.flush();
+            let n = choices.len();
             match self.next() {
-                Ev::Key(k, _) => {
-                    if k.k == K::Esc || k.is_ctrl('c') {
-                        return None;
-                    }
-                    if k.k == K::Enter {
-                        if default.is_some() {
-                            return default;
+                Ev::Key(k, _) => match k.k {
+                    K::Esc => return None,
+                    _ if k.is_ctrl('c') => return None,
+                    K::Enter => {
+                        if let Some(i) = marked {
+                            return Some(choices[i].0);
                         }
-                        continue;
                     }
-                    if let Some(c) = k.text() {
-                        let c = c.to_lowercase().next().unwrap_or(c);
-                        // German "Ja" and English "Yes" both work everywhere
-                        let alias = match c {
-                            'y' => 'j',
-                            'j' => 'y',
-                            _ => c,
-                        };
-                        for cand in [c, alias] {
-                            if choices.iter().any(|(x, _)| *x == cand) {
-                                return Some(cand);
+                    K::Right | K::Down | K::Tab => marked = Some(marked.map_or(0, |i| (i + 1) % n)),
+                    K::Left | K::Up | K::BackTab => {
+                        marked = Some(marked.map_or(n - 1, |i| (i + n - 1) % n))
+                    }
+                    _ => {
+                        if let Some(c) = k.text() {
+                            let c = c.to_lowercase().next().unwrap_or(c);
+                            // German "Ja" and English "Yes" both work everywhere
+                            let alias = match c {
+                                'y' => 'j',
+                                'j' => 'y',
+                                _ => c,
+                            };
+                            for cand in [c, alias] {
+                                if choices.iter().any(|(x, _)| *x == cand) {
+                                    return Some(cand);
+                                }
                             }
                         }
                     }
-                }
+                },
                 Ev::Quit => return None,
                 _ => {}
             }

@@ -119,6 +119,7 @@ messages! {
     KNewDir: "New dir", "Ordner+";
     KSearch: "Search", "Suchen";
     KGoto: "Go to", "Gehe zu";
+    KOpposite: "Opposite", "Gegenüber";
     KAccept: "OK", "OK";
     KCancel: "Cancel", "Abbruch";
     KNextHit: "Next", "Nächster";
@@ -164,6 +165,7 @@ messages! {
     NItems: "{0} items", "{0} Einträge";
     MarkedSum: "{0} marked, {1}", "{0} markiert, {1}";
     Free: "{0} free", "{0} frei";
+    OppositeOpened: "Other side now shows {0}", "Die andere Seite zeigt jetzt {0}";
     Reloaded: "Folders read again", "Ordner neu eingelesen";
     HiddenOn: "Hidden files are shown", "Versteckte Dateien werden angezeigt";
     HiddenOff: "Hidden files are not shown", "Versteckte Dateien werden ausgeblendet";
@@ -347,7 +349,8 @@ Two folders side by side. The bright frame marks the side you are on.
 # Finding your way
   Ctrl+W   search by name while you type
   Ctrl+L   go to a folder or file by typing its path
-  Ctrl+E   show this folder on the other side as well
+  Ctrl+O   open the folder under the cursor on the other side
+           (on a file: show this folder there)
   Ctrl+Y   add up the size of the folder under the cursor
   ~        go to your home folder
   Ctrl+R   read both folders again
@@ -393,7 +396,8 @@ Zwei Ordner nebeneinander. Der helle Rahmen zeigt, auf welcher Seite du bist.
 # Zurechtfinden
   Strg+W   beim Tippen nach Namen suchen
   Strg+L   Ordner oder Datei über den Pfad ansteuern
-  Strg+E   diesen Ordner auch auf der anderen Seite zeigen
+  Strg+O   den Ordner unter dem Cursor auf der anderen Seite öffnen
+           (auf einer Datei: diesen Ordner dort zeigen)
   Strg+Y   Größe des Ordners unter dem Cursor zusammenzählen
   ~        in den eigenen Home-Ordner springen
   Strg+R   beide Ordner neu einlesen
