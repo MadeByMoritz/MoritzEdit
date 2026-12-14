@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Windows installer for mzed. Built on Linux with wixl (msitools):
+     see scripts/build.sh. VERSION is filled in by the build script.
+     The UpgradeCode must never change: it is how Windows recognises an
+     older mzed and replaces it. -->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*" Name="Moritz Edit (mzed)" Language="1033" Version="$(var.VERSION)"
+           Manufacturer="Made by Moritz" UpgradeCode="023108B6-D632-4EF3-AF46-7474B5B55553">
+    <Package InstallerVersion="200" Compressed="yes" InstallScope="perMachine"
+             Description="Moritz Edit: two-pane file manager with a simple text editor for the terminal" />
+    <MajorUpgrade DowngradeErrorMessage="A newer version of mzed is already installed." />
+    <Media Id="1" Cabinet="mzed.cab" EmbedCab="yes" />
+
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="ProgramFiles64Folder">
+        <Directory Id="INSTALLDIR" Name="mzed">
+          <!-- the program, and its folder added to PATH so that "mzed"
+               works in cmd and PowerShell -->
+          <Component Id="Program" Guid="FEAB6506-DF0E-4015-8E0E-AB86CA1B07D5" Win64="yes">
+            <File Id="MzedExe" Name="mzed.exe" Source="$(var.DIST)/mzed.exe" KeyPath="yes" />
+            <Environment Id="Path" Name="PATH" Value="[INSTALLDIR]" Part="last" Action="set"
+                         System="yes" Permanent="no" />
+          </Component>
+          <Component Id="Texts" Guid="18B95A46-AAB8-41F8-945C-4D2CEA8757A9" Win64="yes">
+            <File Id="License" Name="MOL1.0.txt" Source="$(var.ROOT)/MOL1.0.txt" KeyPath="yes" />
+            <File Id="ThirdParty" Name="THIRD-PARTY.md" Source="$(var.ROOT)/THIRD-PARTY.md" />
+          </Component>
+        </Directory>
+      </Directory>
+    </Directory>
+
+    <Feature Id="Main" Title="mzed" Level="1">
+      <ComponentRef Id="Program" />
+      <ComponentRef Id="Texts" />
+    </Feature>
+  </Product>
+</Wix>

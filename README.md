@@ -1,6 +1,6 @@
 # MoritzEdit
 
-Cool vibecoded editor with some features like Midnight Commander and nano: two folders side by side, and a simple text editor that opens when you press Enter on a file. Everything runs in the terminal. The command is `mzed`.
+Cool vibecoded editor with some features like Midnight Commander and nano: two folders side by side, and a simple text editor that opens when you press Enter on a file. Everything runs in the terminal, on Linux and on Windows (cmd and PowerShell). The command is `mzed`.
 
 ![The file manager: two folders side by side](docs/manager.png)
 
@@ -10,11 +10,13 @@ Cool vibecoded editor with some features like Midnight Commander and nano: two f
 
 - **Two-pane file manager.** Size, date, owner and link targets are shown, and who may read and change a file is written out in words (or as `rw-r--r--`, your choice); Tab switches sides; copy, move, rename and delete take one key each.
 - **Editor that works like nano**, with Ctrl+C / Ctrl+V, undo and redo, and Ctrl+A to select text with the arrow keys.
-- **One small static program** (about 700 KB) without dependencies. It runs on any Linux for x86-64, 64-bit ARM and 32-bit ARM (ARMv7).
+- **One small program** (under 1 MB) without dependencies. It runs on any Linux for x86-64, 64-bit ARM and 32-bit ARM (ARMv7), and on 64-bit Windows 10 and 11.
 - **English or German**, switchable at any time.
 - **Your colours:** black with white text and Made by Moritz accents by default; `mzed color blue` or `mzed color #1e1e2e` changes the background, `mzed mono` switches to plain black and white.
 
 ## Install
+
+### Linux
 
 On any Linux:
 
@@ -47,10 +49,23 @@ An update goes to wherever mzed is installed and keeps your settings.
 On Debian, Ubuntu and relatives you can install the package from the [release page](../../releases/latest) instead:
 
 ```sh
-sudo apt install ./mzed_0.2.3_amd64.deb
+sudo apt install ./mzed_0.3.0_amd64.deb
 ```
 
-From source, with Rust installed: `cargo build --release`; the program is then `target/release/mzed`.
+### Windows
+
+Download [`mzedinstall.msi`](../../releases/latest/download/mzedinstall.msi) and open it. It installs mzed to `C:\Program Files\mzed` and adds that folder to `PATH`. Open a new cmd or PowerShell window afterwards and type `mzed`.
+
+- The installer is not signed, so Windows may show a warning before it starts ("More info", then "Run anyway").
+- To update, run `mzed update` or install the newer `mzedinstall.msi`; the old version is replaced. To remove mzed, use "Installed apps" in the Windows settings.
+- Settings are stored in `%APPDATA%\mzed\config`.
+- mzed looks best in Windows Terminal. In the old console window some line characters may be missing, depending on the font.
+
+What is different on Windows: files have no owner, group and `rwx` rights there, so mzed shows "May be changed" or "Read-only" instead, and Ctrl+B switches between the two. Above a drive (`C:\`) comes the list of drives. Ctrl+T opens cmd.
+
+### From source
+
+With Rust installed: `cargo build --release`; the program is then `target/release/mzed` (`mzed.exe` on Windows).
 
 ## Start
 
@@ -150,14 +165,14 @@ The font is not something mzed can set: a program in a terminal only sends chara
 
 ## Settings
 
-`~/.config/mzed/config` is a plain text file:
+`~/.config/mzed/config` (on Windows `%APPDATA%\mzed\config`) is a plain text file:
 
 | Key | Default | Meaning |
 |---|---|---|
 | `lang` | asked on first start | `en` or `de` |
 | `color`, `textcolor` | `black`, `auto` | colours, as for `mzed color` |
 | `style` | `mbm` | `mbm` (accent colours) or `mono` (two colours only) |
-| `rights` | asked on first start | `words` or `symbols` |
+| `rights` | asked on first start | `words` or `symbols` (Linux only) |
 | `tabsize` | `4` | width of a tab |
 | `autoindent` | `on` | new lines start with the indentation of the line above |
 | `linenumbers` | `off` | show line numbers in the editor |
@@ -169,14 +184,14 @@ The font is not something mzed can set: a program in a terminal only sends chara
 
 ## Build the release files
 
-`scripts/build.sh` runs the tests and builds the static programs, the `.deb` packages and `SHA256SUMS` into `dist/`. It needs the Rust musl targets, `cargo-zigbuild`, `zig` and `dpkg-deb`.
+`scripts/build.sh` runs the tests and builds everything into `dist/`: the static Linux programs, the `.deb` packages, the Windows program with its installer, and `SHA256SUMS`. It needs the Rust targets for Linux (musl) and Windows (`x86_64-pc-windows-gnu`), `cargo-zigbuild`, `zig`, `dpkg-deb` and `wixl`.
 
 ## Deutsch
 
-mzed zeigt zwei Ordner nebeneinander und öffnet Dateien mit Enter in einem einfachen Editor, der sich wie nano bedient. Alles läuft im Terminal.
+mzed zeigt zwei Ordner nebeneinander und öffnet Dateien mit Enter in einem einfachen Editor, der sich wie nano bedient. Alles läuft im Terminal, unter Linux und unter Windows (cmd und PowerShell). Für Windows: `mzedinstall.msi` von der Release-Seite laden und öffnen, danach in einem neuen Fenster `mzed` eingeben.
 
 ```sh
-curl -sL 343.im/install-mzed | sh   # installieren (fragt nach Sprache und Rechte-Anzeige)
+curl -sL 343.im/install-mzed | sh   # Linux: installieren (fragt nach Sprache und Rechte-Anzeige)
 curl -sL 343.im/update-mzed | sh    # aktualisieren
 mzed                 # starten
 mzed lang ger        # Oberfläche auf Deutsch

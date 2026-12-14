@@ -1,6 +1,6 @@
 [package]
 name = "mzed"
-version = "0.2.3"
+version = "0.3.0"
 edition = "2021"
 description = "Moritz Edit: a two-pane file manager with a simple, nano-style text editor for the terminal"
 license-file = "MOL1.0.txt"
@@ -8,9 +8,14 @@ repository = "https://github.com/MadeByMoritz/MoritzEdit"
 publish = false
 
 [dependencies]
+unicode-width = "0.2.3"
+
+[target.'cfg(unix)'.dependencies]
 crossterm = { version = "0.29.0", default-features = false, features = ["events", "bracketed-paste"] }
 libc = "0.2.191"
-unicode-width = "0.2.3"
+
+[target.'cfg(windows)'.dependencies]
+crossterm = { version = "0.29.0", default-features = false, features = ["events", "bracketed-paste", "windows"] }
 
 [profile.release]
 opt-level = "s"

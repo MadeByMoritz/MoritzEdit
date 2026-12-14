@@ -6,6 +6,7 @@ use std::io;
 use std::path::PathBuf;
 
 use crate::i18n::Lang;
+use crate::sys;
 use crate::term::Col;
 use crate::theme::{color_name, parse_color};
 
@@ -51,33 +52,16 @@ impl Default for Config {
     }
 }
 
-fn home() -> PathBuf {
-    std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("/"))
-}
-
-fn xdg(var: &str, fallback: &str) -> PathBuf {
-    match std::env::var_os(var) {
-        Some(v) if !v.is_empty() && PathBuf::from(&v).is_absolute() => PathBuf::from(v),
-        _ => home().join(fallback),
-    }
-}
-
 pub fn home_dir() -> PathBuf {
-    home()
+    sys::home_dir()
 }
 
 pub fn config_path() -> PathBuf {
-    xdg("XDG_CONFIG_HOME", ".config")
-        .join("mzed")
-        .join("config")
+    sys::config_dir().join("config")
 }
 
 fn state_path() -> PathBuf {
-    xdg("XDG_STATE_HOME", ".local/state")
-        .join("mzed")
-        .join("state")
+    sys::state_dir().join("state")
 }
 
 fn on(v: &str) -> bool {

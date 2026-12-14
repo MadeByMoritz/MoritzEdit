@@ -9,6 +9,7 @@ use crate::editor::{self, Editor};
 use crate::fsops;
 use crate::i18n::{self, opt, t, tf, Lang, M};
 use crate::manager::{self, Manager};
+use crate::sys;
 use crate::theme::Theme;
 use crate::ui::{Ev, Ui};
 
@@ -126,7 +127,8 @@ pub fn run(start: Start, mut cfg: Config) -> i32 {
     if cfg.lang.is_none() {
         choose_language(&mut ui, &mut cfg);
     }
-    if cfg.rights_words.is_none() {
+    // the question only makes sense where files have owner, group and rwx
+    if cfg.rights_words.is_none() && sys::UNIX_RIGHTS {
         choose_rights(&mut ui, &mut cfg);
     }
     editor::set_tab(cfg.tabsize);
@@ -205,8 +207,9 @@ pub fn run(start: Start, mut cfg: Config) -> i32 {
             manager::Action::Shell(dir) => {
                 ui.suspended(|| {
                     println!("{}", t(M::ShellHint));
-                    let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".into());
-                    let _ = std::process::Command::new(shell).current_dir(&dir).status();
+                    let _ = std::process::Command::new(sys::shell())
+                        .current_dir(&dir)
+                        .status();
                 });
                 mgr.refresh();
             }

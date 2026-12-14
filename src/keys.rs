@@ -93,7 +93,17 @@ pub fn read(timeout: Duration) -> io::Result<Input> {
 
 fn translate(code: KeyCode, mods: KeyModifiers) -> Option<Key> {
     let mut ctrl = mods.contains(KeyModifiers::CONTROL);
-    let alt = mods.contains(KeyModifiers::ALT);
+    let mut alt = mods.contains(KeyModifiers::ALT);
+    // AltGr is reported as Ctrl+Alt on Windows. The characters it produces
+    // (@ { } [ ] \ | ~ and accented letters) are text, not commands.
+    if ctrl && alt {
+        if let KeyCode::Char(c) = code {
+            if !c.is_ascii_alphanumeric() && !c.is_control() {
+                ctrl = false;
+                alt = false;
+            }
+        }
+    }
     let mut shift = mods.contains(KeyModifiers::SHIFT);
     let k = match code {
         KeyCode::Char(c) => {

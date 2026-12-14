@@ -12,6 +12,7 @@ use crate::config::Config;
 use crate::fsops::{self, Decision, Entry, Job, Sort};
 use crate::i18n::{self, opt, t, tf, M};
 use crate::keys::K;
+use crate::sys;
 use crate::term::{clip_left, str_width, Screen};
 use crate::theme::Theme;
 use crate::ui::{self, expand_tilde, pretty_path, Ev, Ui};
@@ -98,7 +99,7 @@ impl Manager {
             panes: [Pane::new(left), Pane::new(right)],
             active: 0,
             hidden: cfg.hidden,
-            words: cfg.rights_words.unwrap_or(false),
+            words: !sys::UNIX_RIGHTS || cfg.rights_words.unwrap_or(false),
             sort: Sort::parse(&cfg.sort),
             msg: None,
         };
@@ -173,13 +174,25 @@ impl Manager {
         if let Some(parent) = dir.parent() {
             let from = dir.file_name().map(|n| n.to_os_string());
             self.cd(parent.to_path_buf(), from);
+        } else if !dir.as_os_str().is_empty() && !sys::roots().is_empty() {
+            // Windows: above a drive comes the list of drives
+            self.cd(PathBuf::new(), Some(dir.into_os_string()));
         }
+    }
+
+    /// The active side shows the list of drives (Windows), where files
+    /// cannot be created, renamed or deleted.
+    fn in_drive_list(&self) -> bool {
+        self.panes[self.active].dir.as_os_str().is_empty()
     }
 
     /// The entries an operation applies to: the marked ones, else the one
     /// under the cursor.
     fn targets(&self) -> Vec<Entry> {
         let pane = &self.panes[self.active];
+        if self.in_drive_list() {
+            return Vec::new();
+        }
         if !pane.marks.is_empty() {
             return pane
                 .entries
@@ -372,8 +385,8 @@ impl Manager {
                 s.put(x + 1, ry, 1, mark_ch, st);
             }
             let mut name = e.disp.clone();
-            if e.is_dir && !e.parent {
-                name.push('/');
+            if e.is_dir && !e.parent && !name.ends_with(std::path::is_separator) {
+                name.push(std::path::MAIN_SEPARATOR);
             } else if e.is_link {
                 name.push('@');
             }
@@ -418,6 +431,26 @@ impl Manager {
         match pane.current() {
             Some(e) if e.parent => {
                 s.put(x + 2, dy, room, t(M::ParentDir), th.text());
+            }
+            Some(e) if !sys::UNIX_RIGHTS => {
+                let mut rights = t(match e.access {
+                    fsops::Access::Write => M::WinChangeable,
+                    _ => M::WinReadonly,
+                })
+                .to_string();
+                if e.exec {
+                    rights += &format!(" · {}", t(M::PermExec));
+                }
+                s.put(x + 2, dy, room, &rights, th.text());
+                let mut d = format!(
+                    "{} B  ·  {}",
+                    fsops::grouped(e.size),
+                    fsops::fmt_time(e.mtime, true)
+                );
+                if let Some(target) = &e.target {
+                    d += &format!("  ->  {target}");
+                }
+                s.put(x + 2, dy + 1, room, &d, th.dim());
             }
             Some(e) if self.words => {
                 // first line: who may do what; second line: size and date
@@ -761,6 +794,9 @@ impl Manager {
     }
 
     fn rename(&mut self, ui: &mut Ui) {
+        if self.in_drive_list() {
+            return;
+        }
         let Some(e) = self.pane().current().filter(|e| !e.parent).cloned() else {
             return;
         };
@@ -779,7 +815,7 @@ impl Manager {
         if new.is_empty() || new == e.disp {
             return;
         }
-        if new.contains('/') || new == "." || new == ".." {
+        if !sys::valid_name(&new) {
             return self.fail(t(M::BadName).into());
         }
         let dir = self.pane().dir.clone();
@@ -799,6 +835,9 @@ impl Manager {
 
     /// Change the permission bits of the entry under the cursor.
     fn chmod(&mut self, ui: &mut Ui) {
+        if self.in_drive_list() {
+            return;
+        }
         let Some(e) = self
             .pane()
             .current()
@@ -812,8 +851,38 @@ impl Manager {
         let Ok(meta) = fs::metadata(&path) else {
             return;
         };
-        let mode = std::os::unix::fs::MetadataExt::mode(&meta);
+        let mode = sys::stat(&meta, &e.name).mode;
         let is_dir = meta.is_dir();
+        if !sys::UNIX_RIGHTS {
+            // Windows knows only "may be changed" and "read-only"
+            let now = t(if mode & 0o200 != 0 {
+                M::WinChangeable
+            } else {
+                M::WinReadonly
+            });
+            let lines = vec![tf(M::RightsWho, &[&e.disp]), tf(M::RightsNow, &[now])];
+            let choices = [('1', t(M::WinChangeable)), ('2', t(M::WinReadonly))];
+            let answer = ui.choice_box(
+                &|s| self.draw(s, &th),
+                t(M::RightsTitle),
+                &lines,
+                &choices,
+                None,
+            );
+            let (bits, label) = match answer {
+                Some('1') => (0o644, M::WinChangeable),
+                Some('2') => (0o444, M::WinReadonly),
+                _ => return,
+            };
+            match sys::set_mode(&path, bits) {
+                Ok(()) => {
+                    self.refresh();
+                    self.say(format!("{}: {}", e.disp, t(label)));
+                }
+                Err(err) => self.fail(format!("{}: {err}", e.disp)),
+            }
+            return;
+        }
         let mut preset: Option<u32> = None;
         if self.words {
             // everyday choices first; the digits stay available
@@ -870,8 +939,7 @@ impl Manager {
                 }
             }
         };
-        let perms = <fs::Permissions as std::os::unix::fs::PermissionsExt>::from_mode(bits);
-        match fs::set_permissions(&path, perms) {
+        match sys::set_mode(&path, bits) {
             Ok(()) => {
                 self.refresh();
                 self.say(tf(M::RightsSet, &[&e.disp, &text]));
@@ -929,6 +997,9 @@ impl Manager {
     }
 
     fn new_file(&mut self, ui: &mut Ui) -> Action {
+        if self.in_drive_list() {
+            return Action::None;
+        }
         let th = ui.theme;
         let lines = vec![t(M::NewFileAsk).to_string()];
         let answer = ui.input_box(
@@ -945,7 +1016,7 @@ impl Manager {
         else {
             return Action::None;
         };
-        if name.contains('/') {
+        if !sys::valid_name(&name) {
             self.fail(t(M::BadName).into());
             return Action::None;
         }
@@ -966,6 +1037,9 @@ impl Manager {
     }
 
     fn new_dir(&mut self, ui: &mut Ui) {
+        if self.in_drive_list() {
+            return;
+        }
         let th = ui.theme;
         let lines = vec![t(M::NewDirAsk).to_string()];
         let answer = ui.input_box(
@@ -1002,7 +1076,16 @@ impl Manager {
     fn goto(&mut self, ui: &mut Ui) {
         let th = ui.theme;
         let lines = vec![t(M::GotoAsk).to_string()];
-        let start = format!("{}/", pretty_path(&self.pane().dir).trim_end_matches('/'));
+        let start = if self.in_drive_list() {
+            String::new()
+        } else {
+            let here = pretty_path(&self.pane().dir);
+            format!(
+                "{}{}",
+                here.trim_end_matches(std::path::is_separator),
+                std::path::MAIN_SEPARATOR
+            )
+        };
         let answer = ui.input_box(
             &|s| self.draw(s, &th),
             t(M::GotoTitle),
@@ -1021,7 +1104,7 @@ impl Manager {
         if path.is_relative() {
             path = self.pane().dir.join(path);
         }
-        let path = fs::canonicalize(&path).unwrap_or(path);
+        let path = sys::clean_path(&path);
         if path.is_dir() {
             self.cd(path, None);
         } else if path.exists() {
@@ -1083,6 +1166,9 @@ impl Manager {
         let th = ui.theme;
         let src_dir = self.pane().dir.clone();
         let dst_dir = self.other_dir().to_path_buf();
+        if dst_dir.as_os_str().is_empty() {
+            return self.fail(t(M::NoTarget).into());
+        }
         let same = fs::canonicalize(&src_dir).ok() == fs::canonicalize(&dst_dir).ok();
         let mut jobs: Vec<(PathBuf, PathBuf)> = Vec::new();
         if same {
@@ -1107,7 +1193,7 @@ impl Manager {
             else {
                 return;
             };
-            if new.contains('/') || new == e.disp {
+            if !sys::valid_name(&new) || new == e.disp {
                 return self.fail(t(M::BadName).into());
             }
             jobs.push((src_dir.join(&e.name), dst_dir.join(new)));

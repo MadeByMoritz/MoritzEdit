@@ -2,10 +2,11 @@
 # Builds the release files into dist/:
 #   mzed-x86_64, mzed-aarch64, mzed-armv7   static programs (musl), run on any Linux
 #   mzed_<version>_<arch>.deb               packages for Debian, Ubuntu and relatives
+#   mzed-windows-x86_64.exe, mzedinstall.msi   program and installer for Windows
 #   SHA256SUMS                              checksums, used by install.sh
 #
-# Needs: rustup targets *-unknown-linux-musl, cargo-zigbuild, zig and dpkg-deb
-# (all of them in PATH).
+# Needs: rustup targets *-unknown-linux-musl and x86_64-pc-windows-gnu,
+# cargo-zigbuild, zig, dpkg-deb and wixl (all of them in PATH).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export PATH="$HOME/.cargo/bin:$PATH"
@@ -47,5 +48,14 @@ build x86_64 x86_64-unknown-linux-musl amd64
 build aarch64 aarch64-unknown-linux-musl arm64
 build armv7 armv7-unknown-linux-musleabihf armhf
 
-(cd dist && sha256sum mzed-x86_64 mzed-aarch64 mzed-armv7 ./*.deb | sed 's# \./# #' > SHA256SUMS)
+# Windows: the program and an installer that puts it into PATH for cmd and
+# PowerShell. Built with zig as linker and wixl (msitools) for the MSI.
+cargo zigbuild --release --target x86_64-pc-windows-gnu --quiet
+mkdir -p build/windows
+install -m 0755 target/x86_64-pc-windows-gnu/release/mzed.exe build/windows/mzed.exe
+install -m 0755 build/windows/mzed.exe dist/mzed-windows-x86_64.exe
+wixl -a x64 -D VERSION="$VERSION" -D DIST="$PWD/build/windows" -D ROOT="$PWD" \
+    -o dist/mzedinstall.msi packaging/windows/mzed.wxs
+
+(cd dist && sha256sum mzed-x86_64 mzed-aarch64 mzed-armv7 mzed-windows-x86_64.exe mzedinstall.msi ./*.deb | sed 's# \./# #' > SHA256SUMS)
 ls -la dist

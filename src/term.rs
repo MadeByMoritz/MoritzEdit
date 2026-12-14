@@ -239,15 +239,6 @@ impl Screen {
             style: base,
             width: 1,
         };
-        let ct = std::env::var("COLORTERM")
-            .unwrap_or_default()
-            .to_lowercase();
-        let loc = ["LC_ALL", "LC_CTYPE", "LANG"]
-            .iter()
-            .filter_map(|v| std::env::var(v).ok())
-            .find(|v| !v.is_empty())
-            .unwrap_or_default()
-            .to_lowercase();
         Screen {
             w,
             h,
@@ -256,8 +247,8 @@ impl Screen {
             force: true,
             cursor: None,
             base,
-            truecolor: ct.contains("truecolor") || ct.contains("24bit"),
-            utf8: loc.contains("utf"),
+            truecolor: crate::sys::truecolor_terminal(),
+            utf8: crate::sys::utf8_terminal(),
         }
     }
 

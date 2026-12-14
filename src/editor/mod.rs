@@ -65,6 +65,9 @@ pub struct Editor {
     msg: Option<(String, bool)>,
     run: Option<SpaceRun>,
     cut_streak: bool,
+    /// When the previous key arrived; keys that follow each other within a
+    /// few milliseconds are pasted text, not typing.
+    last_key: Option<Instant>,
     query: String,
     lang: Option<&'static syntax::Lang>,
     /// Per line: does it start inside a block comment? Filled on demand.
@@ -189,6 +192,7 @@ impl Editor {
             msg: None,
             run: None,
             cut_streak: false,
+            last_key: None,
             query: String::new(),
             lang: None,
             blocks: RefCell::new(Vec::new()),
@@ -951,6 +955,10 @@ impl Editor {
             _ => return Action::None,
         };
         self.msg = None;
+        let burst = self
+            .last_key
+            .is_some_and(|t| at.saturating_duration_since(t) < Duration::from_millis(6));
+        self.last_key = Some(at);
         let mut run = self.run.take();
         let streak = std::mem::replace(&mut self.cut_streak, false);
         let plain = !k.ctrl && !k.alt && !k.shift;
@@ -1005,7 +1013,7 @@ impl Editor {
             K::Enter => {
                 self.unselect();
                 let mut text = String::from("\n");
-                if cfg.autoindent {
+                if cfg.autoindent && !burst {
                     let line = self.buf.line(self.cur.row);
                     let indent: String = line[..self.cur.col]
                         .chars()

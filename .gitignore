@@ -1,4 +1,6 @@
 /target
 /build
 /dist/*.deb
+/dist/*.msi
+/dist/*.exe
 *.save

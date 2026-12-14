@@ -8,6 +8,7 @@ mod fsops;
 mod i18n;
 mod keys;
 mod manager;
+mod sys;
 mod term;
 mod theme;
 mod ui;
@@ -21,10 +22,7 @@ use term::Col;
 use theme::{color_name, parse_color, Theme, COLOR_NAMES};
 
 fn absolute(p: &str) -> PathBuf {
-    let path = PathBuf::from(ui::expand_tilde(p));
-    std::fs::canonicalize(&path)
-        .or_else(|_| std::path::absolute(&path))
-        .unwrap_or(path)
+    sys::clean_path(&PathBuf::from(ui::expand_tilde(p)))
 }
 
 fn cmd_lang(arg: Option<&String>, cfg: &mut Config) -> i32 {
@@ -104,6 +102,7 @@ fn cmd_color(args: &[String], cfg: &mut Config) -> i32 {
 }
 
 /// Fetch the installer of the latest release and let it replace this program.
+#[cfg(unix)]
 fn cmd_update() -> i32 {
     let exe = std::env::current_exe()
         .and_then(std::fs::canonicalize)
@@ -141,6 +140,34 @@ sh "$tmp" --update --online --prefix "$2"
     }
 }
 
+/// Download the installer of the latest release and start it; it replaces
+/// this program once mzed has ended.
+#[cfg(windows)]
+fn cmd_update() -> i32 {
+    let url = std::env::var("MZED_INSTALL_URL").unwrap_or_else(|_| brand::MSI_URL.to_string());
+    println!("{}", t(M::UpdateWindows));
+    let script = format!(
+        "$ErrorActionPreference='Stop'; $f = Join-Path $env:TEMP 'mzedinstall.msi'; \
+         Invoke-WebRequest -UseBasicParsing '{url}' -OutFile $f; Start-Process msiexec.exe -ArgumentList '/i', ('\"' + $f + '\"')"
+    );
+    let status = std::process::Command::new("powershell.exe")
+        .args([
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command",
+            &script,
+        ])
+        .status();
+    match status {
+        Ok(s) if s.success() => 0,
+        _ => {
+            eprintln!("{}", t(M::UpdateFailed));
+            1
+        }
+    }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let mut cfg = Config::load();
@@ -149,10 +176,7 @@ fn main() {
     let first = args.first().map(|s| s.as_str());
     // Commands that only print text should end quietly if the reader goes
     // away (mzed help | head). The full-screen program switches this off again.
-    // SAFETY: setting the action of a signal.
-    unsafe {
-        libc::signal(libc::SIGPIPE, libc::SIG_DFL);
-    }
+    sys::quiet_pipe(true);
     let code = match first {
         Some("--help" | "-h" | "help") => {
             println!(
@@ -232,9 +256,8 @@ fn main() {
             0
         }
         _ => {
-            // SAFETY: isatty only inspects the file descriptors.
-            let tty = unsafe { libc::isatty(0) == 1 && libc::isatty(1) == 1 };
-            if !tty {
+            use std::io::IsTerminal;
+            if !(std::io::stdin().is_terminal() && std::io::stdout().is_terminal()) {
                 eprintln!("{}", t(M::NotATerminal));
                 std::process::exit(1);
             }
@@ -261,10 +284,8 @@ fn main() {
                     }
                 }
             };
-            // SAFETY: as above; a vanished terminal must not kill us mid-save.
-            unsafe {
-                libc::signal(libc::SIGPIPE, libc::SIG_IGN);
-            }
+            // a vanished terminal must not end the program in the middle of saving
+            sys::quiet_pipe(false);
             std::panic::set_hook(Box::new(|info| {
                 term::leave();
                 eprintln!("mzed: {info}");

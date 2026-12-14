@@ -1,16 +1,14 @@
 //! Everything that touches the file system for the file manager: listing
 //! directories, describing entries, and copying, moving and deleting.
 
-use std::collections::HashMap;
-use std::ffi::{CStr, CString, OsString};
+use std::ffi::OsString;
 use std::fs;
 use std::io::{self, Read, Write};
-use std::os::unix::ffi::OsStrExt;
-use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 
 use crate::i18n::{lang, t, Lang, M};
+use crate::sys;
+pub use crate::sys::{disk_space, group_name, user_name, writable};
 
 #[derive(Clone, Debug)]
 pub struct Entry {
@@ -42,39 +40,11 @@ pub enum Access {
     Write,
 }
 
-/// User and groups of this process, looked up once.
-fn identity() -> &'static (u32, Vec<u32>) {
-    static ID: std::sync::OnceLock<(u32, Vec<u32>)> = std::sync::OnceLock::new();
-    ID.get_or_init(|| {
-        // SAFETY: plain queries; the buffer is as large as we say.
-        unsafe {
-            let mut groups = vec![0 as libc::gid_t; 256];
-            let n = libc::getgroups(groups.len() as libc::c_int, groups.as_mut_ptr());
-            groups.truncate(n.max(0) as usize);
-            groups.push(libc::getegid());
-            (libc::geteuid(), groups)
-        }
-    })
-}
-
-/// Read/write access of the current user according to the permission bits.
-pub fn access_of(mode: u32, uid: u32, gid: u32) -> Access {
-    let (me, groups) = identity();
-    let bits = if *me == 0 {
-        6
-    } else if *me == uid {
-        (mode >> 6) & 7
-    } else if groups.contains(&gid) {
-        (mode >> 3) & 7
-    } else {
-        mode & 7
-    };
-    if bits & 2 != 0 {
-        Access::Write
-    } else if bits & 4 != 0 {
-        Access::Read
-    } else {
-        Access::None
+fn access(st: &sys::Stat) -> Access {
+    match sys::may(st) {
+        (_, true) => Access::Write,
+        (true, false) => Access::Read,
+        (false, false) => Access::None,
     }
 }
 
@@ -167,21 +137,63 @@ fn ext_of(name: &str) -> String {
     }
 }
 
+fn dir_entry(name: OsString, disp: String, parent: bool, st: sys::Stat, mtime: i64) -> Entry {
+    Entry {
+        name,
+        disp,
+        parent,
+        is_dir: true,
+        is_link: false,
+        broken: false,
+        exec: false,
+        size: 0,
+        mtime,
+        mode: st.mode,
+        uid: st.uid,
+        gid: st.gid,
+        target: None,
+        access: access(&st),
+    }
+}
+
 /// Read a directory. Directories come first; ".." is added unless we are at
-/// the root.
+/// the very top. On Windows the empty path stands for the list of drives.
 pub fn list_dir(dir: &Path, show_hidden: bool, sort: Sort) -> io::Result<Vec<Entry>> {
+    if dir.as_os_str().is_empty() {
+        let drives = sys::roots();
+        if drives.is_empty() {
+            return Err(io::Error::from(io::ErrorKind::NotFound));
+        }
+        let st = sys::Stat {
+            mode: 0o040755,
+            ..Default::default()
+        };
+        return Ok(drives
+            .into_iter()
+            .map(|d| {
+                dir_entry(
+                    d.clone().into_os_string(),
+                    d.to_string_lossy().into_owned(),
+                    false,
+                    st,
+                    0,
+                )
+            })
+            .collect());
+    }
     let mut out = Vec::new();
     for item in fs::read_dir(dir)? {
         let Ok(item) = item else { continue };
         let name = item.file_name();
         let disp = name.to_string_lossy().into_owned();
-        if !show_hidden && disp.starts_with('.') {
-            continue;
-        }
         let path = item.path();
         let Ok(lmeta) = fs::symlink_metadata(&path) else {
             continue;
         };
+        let lst = sys::stat(&lmeta, &name);
+        if !show_hidden && (disp.starts_with('.') || lst.hidden) {
+            continue;
+        }
         let is_link = lmeta.file_type().is_symlink();
         let (meta, broken) = if is_link {
             match fs::metadata(&path) {
@@ -191,21 +203,15 @@ pub fn list_dir(dir: &Path, show_hidden: bool, sort: Sort) -> io::Result<Vec<Ent
         } else {
             (lmeta.clone(), false)
         };
-        let ft = meta.file_type();
-        let is_dir = ft.is_dir();
+        let st = sys::stat(&meta, &name);
+        let is_dir = meta.is_dir();
         out.push(Entry {
-            name,
-            disp,
-            parent: false,
-            is_dir,
-            is_link,
-            broken,
-            exec: !is_dir && ft.is_file() && meta.mode() & 0o111 != 0,
+            exec: !is_dir && meta.is_file() && st.mode & 0o111 != 0,
             size: meta.len(),
-            mtime: meta.mtime(),
-            mode: lmeta.mode(),
-            uid: lmeta.uid(),
-            gid: lmeta.gid(),
+            mtime: sys::mtime(&meta),
+            mode: lst.mode,
+            uid: lst.uid,
+            gid: lst.gid,
             target: if is_link {
                 fs::read_link(&path)
                     .ok()
@@ -213,7 +219,13 @@ pub fn list_dir(dir: &Path, show_hidden: bool, sort: Sort) -> io::Result<Vec<Ent
             } else {
                 None
             },
-            access: access_of(meta.mode(), meta.uid(), meta.gid()),
+            access: access(&st),
+            name,
+            disp,
+            parent: false,
+            is_dir,
+            is_link,
+            broken,
         });
     }
     out.sort_by(|a, b| {
@@ -233,29 +245,25 @@ pub fn list_dir(dir: &Path, show_hidden: bool, sort: Sort) -> io::Result<Vec<Ent
             }
         })
     });
-    if dir.parent().is_some() {
-        let meta = fs::metadata(dir.join("..")).ok();
+    // ".." leads to the parent folder, or from a drive to the list of drives
+    let parent = dir
+        .parent()
+        .map(Path::to_path_buf)
+        .or_else(|| (!sys::roots().is_empty()).then(PathBuf::new));
+    if let Some(parent) = parent {
+        let meta = if parent.as_os_str().is_empty() {
+            None
+        } else {
+            fs::metadata(&parent).ok()
+        };
+        let st = meta
+            .as_ref()
+            .map(|m| sys::stat(m, std::ffi::OsStr::new("..")))
+            .unwrap_or_default();
+        let mtime = meta.as_ref().map(sys::mtime).unwrap_or(0);
         out.insert(
             0,
-            Entry {
-                name: OsString::from(".."),
-                disp: "..".into(),
-                parent: true,
-                is_dir: true,
-                is_link: false,
-                broken: false,
-                exec: false,
-                size: 0,
-                mtime: meta.as_ref().map(|m| m.mtime()).unwrap_or(0),
-                mode: meta.as_ref().map(|m| m.mode()).unwrap_or(0),
-                uid: meta.as_ref().map(|m| m.uid()).unwrap_or(0),
-                gid: meta.as_ref().map(|m| m.gid()).unwrap_or(0),
-                target: None,
-                access: meta
-                    .as_ref()
-                    .map(|m| access_of(m.mode(), m.uid(), m.gid()))
-                    .unwrap_or(Access::None),
-            },
+            dir_entry(OsString::from(".."), "..".into(), true, st, mtime),
         );
     }
     Ok(out)
@@ -302,13 +310,13 @@ pub fn grouped(n: u64) -> String {
 
 /// `drwxr-xr-x` style permission string.
 pub fn perm_string(mode: u32) -> String {
-    let kind = match mode & libc::S_IFMT {
-        libc::S_IFDIR => 'd',
-        libc::S_IFLNK => 'l',
-        libc::S_IFCHR => 'c',
-        libc::S_IFBLK => 'b',
-        libc::S_IFIFO => 'p',
-        libc::S_IFSOCK => 's',
+    let kind = match mode & 0o170000 {
+        0o040000 => 'd',
+        0o120000 => 'l',
+        0o020000 => 'c',
+        0o060000 => 'b',
+        0o010000 => 'p',
+        0o140000 => 's',
         _ => '-',
     };
     let mut s = String::with_capacity(10);
@@ -330,17 +338,9 @@ pub fn perm_string(mode: u32) -> String {
 
 /// Local date and time; `seconds` adds the seconds.
 pub fn fmt_time(secs: i64, seconds: bool) -> String {
-    // On 32-bit musl the libc crate and the `localtime_r` symbol both use the
-    // 32-bit type, so they match; the deprecation note is about a later switch.
-    #[allow(deprecated)]
-    let t = secs as libc::time_t;
-    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
-    // SAFETY: both pointers are valid for the duration of the call.
-    if unsafe { libc::localtime_r(&t, &mut tm) }.is_null() {
+    let Some([y, mo, d, h, mi, s]) = sys::local_time(secs) else {
         return String::new();
-    }
-    let (y, mo, d) = (tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday);
-    let (h, mi, s) = (tm.tm_hour, tm.tm_min, tm.tm_sec);
+    };
     let date = if lang() == Lang::De {
         format!("{d:02}.{mo:02}.{y:04}")
     } else {
@@ -351,74 +351,6 @@ pub fn fmt_time(secs: i64, seconds: bool) -> String {
     } else {
         format!("{date} {h:02}:{mi:02}")
     }
-}
-
-static USERS: Mutex<Option<HashMap<u32, String>>> = Mutex::new(None);
-static GROUPS: Mutex<Option<HashMap<u32, String>>> = Mutex::new(None);
-
-pub fn user_name(uid: u32) -> String {
-    let mut guard = USERS.lock().unwrap();
-    let map = guard.get_or_insert_with(HashMap::new);
-    map.entry(uid)
-        .or_insert_with(|| {
-            let mut buf = [0 as libc::c_char; 2048];
-            let mut pw: libc::passwd = unsafe { std::mem::zeroed() };
-            let mut res: *mut libc::passwd = std::ptr::null_mut();
-            // SAFETY: buffer and out-pointers are valid; the name is copied
-            // before the buffer goes out of scope.
-            let rc =
-                unsafe { libc::getpwuid_r(uid, &mut pw, buf.as_mut_ptr(), buf.len(), &mut res) };
-            if rc == 0 && !res.is_null() {
-                unsafe { CStr::from_ptr(pw.pw_name) }
-                    .to_string_lossy()
-                    .into_owned()
-            } else {
-                uid.to_string()
-            }
-        })
-        .clone()
-}
-
-pub fn group_name(gid: u32) -> String {
-    let mut guard = GROUPS.lock().unwrap();
-    let map = guard.get_or_insert_with(HashMap::new);
-    map.entry(gid)
-        .or_insert_with(|| {
-            let mut buf = [0 as libc::c_char; 2048];
-            let mut gr: libc::group = unsafe { std::mem::zeroed() };
-            let mut res: *mut libc::group = std::ptr::null_mut();
-            // SAFETY: as in `user_name`.
-            let rc =
-                unsafe { libc::getgrgid_r(gid, &mut gr, buf.as_mut_ptr(), buf.len(), &mut res) };
-            if rc == 0 && !res.is_null() {
-                unsafe { CStr::from_ptr(gr.gr_name) }
-                    .to_string_lossy()
-                    .into_owned()
-            } else {
-                gid.to_string()
-            }
-        })
-        .clone()
-}
-
-/// Free and total bytes of the file system that holds `path`.
-pub fn disk_space(path: &Path) -> Option<(u64, u64)> {
-    let c = CString::new(path.as_os_str().as_bytes()).ok()?;
-    let mut st: libc::statvfs = unsafe { std::mem::zeroed() };
-    // SAFETY: `c` is a valid C string and `st` a valid out-pointer.
-    if unsafe { libc::statvfs(c.as_ptr(), &mut st) } != 0 {
-        return None;
-    }
-    let unit = st.f_frsize as u64;
-    Some((st.f_bavail as u64 * unit, st.f_blocks as u64 * unit))
-}
-
-pub fn writable(path: &Path) -> bool {
-    let Ok(c) = CString::new(path.as_os_str().as_bytes()) else {
-        return false;
-    };
-    // SAFETY: `c` is a valid C string.
-    unsafe { libc::access(c.as_ptr(), libc::W_OK) == 0 }
 }
 
 /// What to do when the target of a copy or move already exists.
@@ -528,7 +460,7 @@ fn copy_file(src: &Path, dst: &Path, meta: &fs::Metadata, job: &mut Job) -> io::
             return Ok(());
         }
     }
-    let _ = output.set_permissions(fs::Permissions::from_mode(meta.mode() & 0o7777));
+    let _ = output.set_permissions(meta.permissions());
     if let Ok(t) = meta.modified() {
         let _ = output.set_modified(t);
     }
@@ -562,7 +494,7 @@ pub fn copy_tree(src: &Path, dst: &Path, job: &mut Job) {
             }
             Err(e) => job.fail(src, e),
         }
-        let _ = fs::set_permissions(dst, fs::Permissions::from_mode(meta.mode() & 0o7777));
+        let _ = fs::set_permissions(dst, meta.permissions());
         if let (Ok(t), Ok(f)) = (meta.modified(), fs::File::open(dst)) {
             let _ = f.set_modified(t);
         }
@@ -581,7 +513,7 @@ pub fn copy_tree(src: &Path, dst: &Path, job: &mut Job) {
     let res = if ft.is_symlink() {
         fs::read_link(src).and_then(|target| {
             let _ = fs::remove_file(dst);
-            std::os::unix::fs::symlink(target, dst)
+            sys::symlink(&target, dst)
         })
     } else if ft.is_file() {
         copy_file(src, dst, &meta, job)
@@ -621,7 +553,18 @@ pub fn delete_tree(path: &Path, job: &mut Job) {
             Err(e) => Err(e),
         }
     } else {
-        fs::remove_file(path)
+        fs::remove_file(path).or_else(|e| {
+            // Windows: a link to a folder is removed like a folder, and a
+            // read-only file has to lose that mark first
+            if cfg!(windows) {
+                if fs::remove_dir(path).is_ok() {
+                    return Ok(());
+                }
+                let _ = sys::set_mode(path, 0o644);
+                return fs::remove_file(path);
+            }
+            Err(e)
+        })
     };
     match res {
         Ok(()) => job.done += 1,
@@ -691,7 +634,7 @@ mod tests {
         fs::create_dir_all(d.join("a/sub")).unwrap();
         fs::write(d.join("a/one.txt"), "one").unwrap();
         fs::write(d.join("a/sub/two.txt"), "two").unwrap();
-        std::os::unix::fs::symlink("one.txt", d.join("a/link")).unwrap();
+        sys::symlink(Path::new("one.txt"), &d.join("a/link")).unwrap();
 
         let (done, errs) = run(|j| copy_tree(&d.join("a"), &d.join("b"), j));
         assert_eq!(errs, 0);

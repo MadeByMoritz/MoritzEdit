@@ -3,22 +3,14 @@
 
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use crate::config::home_dir;
 use crate::i18n::{t, M};
 use crate::keys::{self, Input, Key, K};
+use crate::sys;
 use crate::term::{self, clip, str_width, Screen, Style};
 use crate::theme::Theme;
-
-/// Set by the signal handler when the terminal goes away or we are asked to
-/// terminate.
-static STOP: AtomicBool = AtomicBool::new(false);
-
-extern "C" fn on_signal(_: libc::c_int) {
-    STOP.store(true, Ordering::SeqCst);
-}
 
 pub enum Ev {
     Key(Key, Instant),
@@ -39,17 +31,7 @@ pub type Bg<'a> = &'a dyn Fn(&mut Screen);
 impl Ui {
     pub fn new(theme: Theme) -> io::Result<Ui> {
         term::enter()?;
-        // SAFETY: the handler only stores into an atomic.
-        unsafe {
-            libc::signal(
-                libc::SIGTERM,
-                on_signal as extern "C" fn(libc::c_int) as libc::sighandler_t,
-            );
-            libc::signal(
-                libc::SIGHUP,
-                on_signal as extern "C" fn(libc::c_int) as libc::sighandler_t,
-            );
-        }
+        sys::watch_for_stop();
         let (w, h) = term::size();
         Ok(Ui {
             screen: Screen::new(w, h, theme.text()),
@@ -72,7 +54,7 @@ impl Ui {
     /// Block until something happens.
     pub fn next(&mut self) -> Ev {
         loop {
-            if STOP.load(Ordering::SeqCst) {
+            if sys::stop_requested() {
                 return Ev::Quit;
             }
             match keys::read(Duration::from_millis(250)) {
@@ -102,7 +84,7 @@ impl Ui {
                 _ => {}
             }
         }
-        STOP.load(Ordering::SeqCst)
+        sys::stop_requested()
     }
 
     /// Leave full-screen mode, run `f` (for example a shell) and come back.
@@ -490,7 +472,7 @@ impl LineInput {
         self.fresh = false;
         let text = self.text();
         let expanded = expand_tilde(&text);
-        let (dir, prefix) = match expanded.rfind('/') {
+        let (dir, prefix) = match expanded.rfind(std::path::is_separator) {
             Some(i) => (
                 PathBuf::from(&expanded[..=i]),
                 expanded[i + 1..].to_string(),
@@ -522,7 +504,7 @@ impl LineInput {
         }
         let mut add: String = common.iter().skip(prefix.chars().count()).collect();
         if names.len() == 1 && names[0].1 {
-            add.push('/');
+            add.push(std::path::MAIN_SEPARATOR);
         }
         self.cur = self.chars.len();
         self.insert_str(&add);
@@ -560,29 +542,34 @@ impl LineInput {
 
 /// Replace a leading `~` with the home directory.
 pub fn expand_tilde(p: &str) -> String {
+    let home = home_dir().to_string_lossy().into_owned();
     if p == "~" {
-        return home_dir().to_string_lossy().into_owned();
+        return home;
     }
-    match p.strip_prefix("~/") {
-        Some(rest) => format!(
-            "{}/{}",
-            home_dir().to_string_lossy().trim_end_matches('/'),
-            rest
-        ),
-        None => p.to_string(),
+    match p.strip_prefix('~') {
+        Some(rest) if rest.starts_with(std::path::is_separator) => {
+            format!("{}{}", home.trim_end_matches(std::path::is_separator), rest)
+        }
+        _ => p.to_string(),
     }
 }
 
-/// Path for display: the home directory is shortened to `~`.
+/// Path for display: the home directory is shortened to `~`, and the
+/// list of drives on Windows gets a name.
 pub fn pretty_path(p: &Path) -> String {
+    if p.as_os_str().is_empty() {
+        return t(M::Drives).to_string();
+    }
     let s = p.to_string_lossy().into_owned();
     let home = home_dir().to_string_lossy().into_owned();
-    if home.len() > 1 {
+    if home.len() > 3 {
         if s == home {
             return "~".into();
         }
-        if let Some(rest) = s.strip_prefix(&format!("{home}/")) {
-            return format!("~/{rest}");
+        if let Some(rest) = s.strip_prefix(&home) {
+            if rest.starts_with(std::path::is_separator) {
+                return format!("~{rest}");
+            }
         }
     }
     s

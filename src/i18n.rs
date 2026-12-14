@@ -63,6 +63,7 @@ pub fn lang() -> Lang {
 macro_rules! messages {
     ($($id:ident: $en:expr, $de:expr;)*) => {
         #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+        #[allow(dead_code)] // a few texts are used on one system only
         pub enum M { $($id),* }
 
         /// Text of a message in the current language.
@@ -157,6 +158,10 @@ messages! {
     LevelWriteOnly: "write only", "nur schreiben";
     LevelNone: "nothing", "nichts";
     DirTag: "DIR", "ORDNER";
+    Drives: "This computer", "Dieser Computer";
+    WinChangeable: "May be changed", "Änderbar";
+    WinReadonly: "Read-only", "Schreibgeschützt";
+    NoTarget: "Open a folder on the other side first", "Öffne zuerst auf der anderen Seite einen Ordner";
     ParentDir: "Parent folder", "Übergeordneter Ordner";
     SortName: "sorted by name", "sortiert nach Name";
     SortSize: "sorted by size", "sortiert nach Größe";
@@ -272,6 +277,7 @@ messages! {
     RightsSymbolsSet: "File rights are shown as rw-r--r--. In words with: mzed rights words", "Dateirechte werden als rw-r--r-- gezeigt. In Wörtern mit: mzed rights words";
     RightsArgBad: "Use: mzed rights words   or   mzed rights symbols", "Möglich: mzed rights words   oder   mzed rights symbols";
     UpdatePackage: "This mzed was installed as a package. Install the newer .deb from the release page instead.", "Dieses mzed wurde als Paket installiert. Installiere stattdessen das neuere .deb von der Release-Seite.";
+    UpdateWindows: "The installer of the newest version is being downloaded and started ...", "Der Installer der neuesten Version wird geladen und gestartet ...";
     UpdateFailed: "The update did not work. See the message above.", "Das Update hat nicht geklappt. Siehe die Meldung oben.";
     ChooseLang: "Language / Sprache", "Language / Sprache";
     LangSet: "mzed now speaks English.", "mzed spricht jetzt Deutsch.";
