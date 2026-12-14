@@ -16,25 +16,19 @@ Cool vibecoded editor with some features like Midnight Commander and nano: two f
 
 ## Install
 
-From a clone or a downloaded ZIP of this repository:
+On any Linux:
 
 ```sh
-sh install.sh
-```
-
-Straight from GitHub, on any Linux:
-
-```sh
-curl -sL https://raw.githubusercontent.com/MadeByMoritz/MoritzEdit/main/install.sh | sh
+curl -sL 343.im/install-mzed | sh
 ```
 
 Update an installed mzed the same way (or with `mzed update`):
 
 ```sh
-curl -sL https://raw.githubusercontent.com/MadeByMoritz/MoritzEdit/main/update.sh | sh
+curl -sL 343.im/update-mzed | sh
 ```
 
-If mzed is in `/usr/local/bin`, put `sudo` before the last `sh`. Without `curl`, `wget -qO- ADDRESS | sh` does the same.
+If mzed is in `/usr/local/bin`, put `sudo` before the last `sh`. The short addresses forward to [`install.sh`](install.sh) and [`update.sh`](update.sh) in this repository; without `curl`, `wget -qO- https://raw.githubusercontent.com/MadeByMoritz/MoritzEdit/main/install.sh | sh` does the same. From a clone or a downloaded ZIP, run `sh install.sh`.
 
 Run as root, the script installs to `/usr/local/bin`; as a normal user, to `~/.local/bin`. It checks the file against `SHA256SUMS`, then asks for the language and for how file rights should be shown. Options:
 
@@ -182,7 +176,8 @@ The font is not something mzed can set: a program in a terminal only sends chara
 mzed zeigt zwei Ordner nebeneinander und öffnet Dateien mit Enter in einem einfachen Editor, der sich wie nano bedient. Alles läuft im Terminal.
 
 ```sh
-sh install.sh        # installieren (fragt nach Sprache und Rechte-Anzeige)
+curl -sL 343.im/install-mzed | sh   # installieren (fragt nach Sprache und Rechte-Anzeige)
+curl -sL 343.im/update-mzed | sh    # aktualisieren
 mzed                 # starten
 mzed lang ger        # Oberfläche auf Deutsch
 mzed color blue      # Hintergrundfarbe ändern
