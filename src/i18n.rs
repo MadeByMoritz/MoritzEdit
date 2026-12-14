@@ -310,6 +310,8 @@ messages! {
   mzed help             this text and all keys
   mzed licenses         license texts
   mzed --version        version number
+
+mzedit is a second name for the same program.
 ",
 "Aufruf:
   mzed                  Dateimanager im aktuellen Ordner
@@ -329,6 +331,8 @@ messages! {
   mzed help             dieser Text und alle Tasten
   mzed licenses         Lizenztexte
   mzed --version        Versionsnummer
+
+mzedit ist ein zweiter Name für dasselbe Programm.
 ";
 
     // --- help pages --------------------------------------------------------

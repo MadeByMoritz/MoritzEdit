@@ -26,6 +26,7 @@ build() { # short name, rust target, debian architecture
     local root="build/deb/$deb"
     mkdir -p "$root/DEBIAN" "$root/usr/bin" "$root/usr/share/doc/mzed"
     install -m 0755 "dist/mzed-$arch" "$root/usr/bin/mzed"
+    ln -s mzed "$root/usr/bin/mzedit"
     install -m 0644 MOL1.0.txt "$root/usr/share/doc/mzed/copyright"
     install -m 0644 THIRD-PARTY.md README.md "$root/usr/share/doc/mzed/"
     cat > "$root/DEBIAN/control" <<CONTROL

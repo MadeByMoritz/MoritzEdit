@@ -68,7 +68,7 @@ TARGET="$BIN/mzed"
 
 if [ "$MODE" = uninstall ]; then
     if [ -e "$TARGET" ]; then
-        rm -f "$TARGET"
+        rm -f "$TARGET" "$BIN/mzedit"
         say "Removed $TARGET"
     else
         say "mzed is not installed in $BIN"
@@ -131,6 +131,8 @@ mkdir -p "$BIN" || fail "cannot create $BIN"
 cp "$TMP/$FILE" "$TARGET.new" 2>/dev/null || fail "cannot write to $BIN. Run it with sudo, for example: curl -sL ... | sudo sh"
 chmod 0755 "$TARGET.new"
 mv -f "$TARGET.new" "$TARGET"
+# second name for the same program
+ln -sf mzed "$BIN/mzedit" 2>/dev/null || true
 NEW="$("$TARGET" --version)"
 if [ -n "$OLD" ] && [ "$OLD" != "$NEW" ]; then
     say "Updated $OLD to $NEW in $TARGET"
@@ -194,4 +196,4 @@ case ":$PATH:" in
     *) say "Note: $BIN is not in your PATH. Add this line to ~/.profile:"
        say "  export PATH=\"$BIN:\$PATH\"" ;;
 esac
-say "Start it with: mzed        All keys: mzed help        Update later: mzed update"
+say "Start it with: mzed (or mzedit)        All keys: mzed help        Update later: mzed update"

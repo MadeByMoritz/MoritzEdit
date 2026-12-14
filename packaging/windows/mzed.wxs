@@ -18,6 +18,8 @@
                works in cmd and PowerShell -->
           <Component Id="Program" Guid="FEAB6506-DF0E-4015-8E0E-AB86CA1B07D5" Win64="yes">
             <File Id="MzedExe" Name="mzed.exe" Source="$(var.DIST)/mzed.exe" KeyPath="yes" />
+            <!-- second name: "mzedit" starts the same program -->
+            <File Id="MzeditCmd" Name="mzedit.cmd" Source="$(var.ROOT)/packaging/windows/mzedit.cmd" />
             <Environment Id="Path" Name="PATH" Value="[INSTALLDIR]" Part="last" Action="set"
                          System="yes" Permanent="no" />
           </Component>

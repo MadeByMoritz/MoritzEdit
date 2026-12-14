@@ -1,6 +1,6 @@
 # MoritzEdit
 
-Cool vibecoded editor with some features like Midnight Commander and nano: two folders side by side, and a simple text editor that opens when you press Enter on a file. Everything runs in the terminal, on Linux and on Windows (cmd and PowerShell). The command is `mzed`.
+Cool vibecoded editor with some features like Midnight Commander and nano: two folders side by side, and a simple text editor that opens when you press Enter on a file. Everything runs in the terminal, on Linux and on Windows (cmd and PowerShell). The command is `mzed`; `mzedit` works as well.
 
 ![The file manager: two folders side by side](docs/manager.png)
 
