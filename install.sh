@@ -90,9 +90,9 @@ fetch() {
 
 # Piped into sh there is no script file, so there is no folder to look in.
 HERE=""
-case "$0" in
-    */*) HERE="$(cd "$(dirname "$0")" 2>/dev/null && pwd || true)" ;;
-esac
+if [ -f "$0" ]; then
+    HERE="$(cd "$(dirname "$0")" 2>/dev/null && pwd || true)"
+fi
 if [ "$ONLINE" = 0 ] && [ -n "$HERE" ] && [ -f "$HERE/dist/$FILE" ] && [ -f "$HERE/dist/SHA256SUMS" ]; then
     say "Using $HERE/dist/$FILE"
     cp "$HERE/dist/$FILE" "$HERE/dist/SHA256SUMS" "$TMP/"
