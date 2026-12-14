@@ -249,6 +249,9 @@ messages! {
     ColorSet: "Background: {0}, text: {1}.", "Hintergrund: {0}, Schrift: {1}.";
     ColorBad: "Unknown colour \"{0}\".", "Unbekannte Farbe „{0}“.";
     ColorHelp: "Use one of these names or a hex code such as #1e1e2e:", "Möglich sind diese Namen oder ein Hexcode wie #1e1e2e:";
+    StyleMono: "Colours: black and white only. Back to the Made by Moritz colours with: mzed mbm", "Farben: nur Schwarz und Weiß. Zurück zu den Made-by-Moritz-Farben mit: mzed mbm";
+    StyleMbm: "Colours: Made by Moritz. Black and white only with: mzed mono", "Farben: Made by Moritz. Nur Schwarz und Weiß mit: mzed mono";
+    LicenseNote: "mzed (Moritz Edit) is published under the Moritz Open License (MOL) 1.0. The libraries it is built with keep their own licenses. Both follow.", "mzed (Moritz Edit) steht unter der Moritz Open License (MOL) 1.0. Die verwendeten Bibliotheken behalten ihre eigenen Lizenzen. Beides folgt.";
     NotATerminal: "mzed needs a terminal to run in.", "mzed braucht ein Terminal.";
     EmergencySaved: "mzed: unsaved text was kept in {0}", "mzed: ungespeicherter Text liegt in {0}";
     Usage:
@@ -262,7 +265,10 @@ messages! {
                         or a hex code (#1e1e2e); the text colour follows
   mzed color BG TEXT    background and text colour
   mzed color reset      back to black with white text
+  mzed mono             only two colours, no accents
+  mzed mbm              Made by Moritz accent colours (the default)
   mzed help             this text and all keys
+  mzed licenses         license texts
   mzed --version        version number
 ",
 "Aufruf:
@@ -275,7 +281,10 @@ messages! {
                         oder ein Hexcode (#1e1e2e); die Schrift passt sich an
   mzed color HG SCHRIFT Hintergrund- und Schriftfarbe
   mzed color reset      zurück zu Schwarz mit weißer Schrift
+  mzed mono             nur zwei Farben, keine Akzente
+  mzed mbm              Made-by-Moritz-Akzentfarben (Standard)
   mzed help             dieser Text und alle Tasten
+  mzed licenses         Lizenztexte
   mzed --version        Versionsnummer
 ";
 

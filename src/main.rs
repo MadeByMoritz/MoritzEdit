@@ -60,7 +60,7 @@ fn print_colors() {
 
 fn cmd_color(args: &[String], cfg: &mut Config) -> i32 {
     if args.is_empty() {
-        let th = Theme::new(cfg.color, cfg.text_color);
+        let th = Theme::new(cfg.color, cfg.text_color, cfg.mono);
         println!(
             "{}",
             tf(M::ColorSet, &[&color_name(th.bg), &color_name(th.fg)])
@@ -95,7 +95,7 @@ fn cmd_color(args: &[String], cfg: &mut Config) -> i32 {
         eprintln!("mzed: {}: {e}", config::config_path().display());
         return 1;
     }
-    let th = Theme::new(bg, fg);
+    let th = Theme::new(bg, fg, cfg.mono);
     println!(
         "{}",
         tf(M::ColorSet, &[&color_name(th.bg), &color_name(th.fg)])
@@ -155,6 +155,25 @@ fn main() {
         }
         Some("lang") => cmd_lang(args.get(1), &mut cfg),
         Some("color" | "colour" | "farbe") => cmd_color(&args[1..], &mut cfg),
+        Some(style @ ("mono" | "mbm")) => {
+            cfg.mono = style == "mono";
+            match cfg.save() {
+                Ok(()) => {
+                    println!("{}", t(if cfg.mono { M::StyleMono } else { M::StyleMbm }));
+                    0
+                }
+                Err(e) => {
+                    eprintln!("mzed: {}: {e}", config::config_path().display());
+                    1
+                }
+            }
+        }
+        Some("licenses" | "lizenzen") => {
+            println!("{}\n", t(M::LicenseNote));
+            println!("{}\n", include_str!("../MOL1.0.txt"));
+            println!("{}", include_str!("../THIRD-PARTY.md"));
+            0
+        }
         _ => {
             // SAFETY: isatty only inspects the file descriptors.
             let tty = unsafe { libc::isatty(0) == 1 && libc::isatty(1) == 1 };

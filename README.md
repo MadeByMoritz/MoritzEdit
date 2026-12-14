@@ -10,7 +10,7 @@ Cool vibecoded editor with some features like Midnight Commander and nano: two f
 - **Editor that works like nano**, with Ctrl+C / Ctrl+V, undo and redo, and selecting by holding Space and pressing arrow keys.
 - **One small static program** (about 700 KB) without dependencies. It runs on any Linux for x86-64, 64-bit ARM and 32-bit ARM (ARMv7).
 - **English or German**, switchable at any time.
-- **Your colours:** black with white text by default; `mzed color blue` or `mzed color #1e1e2e` changes it.
+- **Your colours:** black with white text and Made by Moritz accents by default; `mzed color blue` or `mzed color #1e1e2e` changes the background, `mzed mono` switches to plain black and white.
 
 ## Install
 
@@ -53,7 +53,9 @@ From source, with Rust installed: `cargo build --release`; the program is then `
 | `mzed +LINE FILE` | edit `FILE` and jump to `LINE` |
 | `mzed lang eng` / `mzed lang ger` | language of the interface |
 | `mzed color COLOR` | background colour (see below) |
+| `mzed mono` / `mzed mbm` | two colours only / Made by Moritz accent colours |
 | `mzed help` | all commands and all keys |
+| `mzed licenses` | license texts |
 
 ## File manager
 
@@ -128,6 +130,8 @@ mzed color white black     # background and text colour
 mzed color reset           # back to black with white text
 ```
 
+`mzed mono` turns all accents off, so only the text and background colour are used; `mzed mbm` turns them on again. These choices, like all settings, are stored in the settings file and stay until you change them.
+
 The names are black, red, green, yellow, blue, pink, cyan, white, gray, darkred, darkgreen, brown, darkblue, purple, teal and silver (the German names work too). The text colour is chosen to be readable unless you give one. The accents (name, cursor bar, keys, folders) use the Made by Moritz colours on dark backgrounds.
 
 The font is not something mzed can set: a program in a terminal only sends characters and colours, and the terminal draws them in its own font. Choose the font in the settings of your terminal program.
@@ -140,6 +144,7 @@ The font is not something mzed can set: a program in a terminal only sends chara
 |---|---|---|
 | `lang` | asked on first start | `en` or `de` |
 | `color`, `textcolor` | `black`, `auto` | colours, as for `mzed color` |
+| `style` | `mbm` | `mbm` (accent colours) or `mono` (two colours only) |
 | `tabsize` | `4` | width of a tab |
 | `autoindent` | `on` | new lines start with the indentation of the line above |
 | `linenumbers` | `off` | show line numbers in the editor |
@@ -162,6 +167,7 @@ sh install.sh        # installieren (fragt nach der Sprache)
 mzed                 # starten
 mzed lang ger        # Oberfläche auf Deutsch
 mzed color blue      # Hintergrundfarbe ändern
+mzed mono            # nur Schwarz und Weiß (zurück: mzed mbm)
 mzed help            # alle Befehle und Tasten
 ```
 

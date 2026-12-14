@@ -15,6 +15,8 @@ pub struct Config {
     pub lang: Option<Lang>,
     pub color: Col,
     pub text_color: Option<Col>,
+    /// Only two colours (text and background), no accents.
+    pub mono: bool,
     pub tabsize: usize,
     pub autoindent: bool,
     pub linenumbers: bool,
@@ -33,6 +35,7 @@ impl Default for Config {
             lang: None,
             color: Col::Ansi(0),
             text_color: None,
+            mono: false,
             tabsize: 4,
             autoindent: true,
             linenumbers: false,
@@ -109,6 +112,7 @@ impl Config {
                     }
                 }
                 "textcolor" => c.text_color = parse_color(v).filter(|_| v != "auto"),
+                "style" => c.mono = v == "mono",
                 "tabsize" => {
                     if let Ok(n) = v.parse::<usize>() {
                         c.tabsize = n.clamp(1, 16);
@@ -148,6 +152,7 @@ impl Config {
                 .map(color_name)
                 .unwrap_or_else(|| "auto".into())
         );
+        s += &format!("style = {}\n", if self.mono { "mono" } else { "mbm" });
         s += &format!("tabsize = {}\n", self.tabsize);
         s += &format!("autoindent = {}\n", onoff(self.autoindent));
         s += &format!("linenumbers = {}\n", onoff(self.linenumbers));

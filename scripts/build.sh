@@ -4,10 +4,13 @@
 #   mzed_<version>_<arch>.deb               packages for Debian, Ubuntu and relatives
 #   SHA256SUMS                              checksums, used by install.sh
 #
-# Needs: rustup targets *-unknown-linux-musl, cargo-zigbuild, zig, dpkg-deb.
+# Needs: rustup targets *-unknown-linux-musl, cargo-zigbuild, zig and dpkg-deb
+# (all of them in PATH).
 set -euo pipefail
 cd "$(dirname "$0")/.."
-export PATH="$HOME/.cargo/bin:/root/.local/zigvenv/bin:$PATH"
+export PATH="$HOME/.cargo/bin:$PATH"
+# keep local folder names out of the programs
+export RUSTFLAGS="--remap-path-prefix=$HOME/.cargo=cargo --remap-path-prefix=$HOME/.rustup=rustup --remap-path-prefix=$PWD=mzed"
 
 VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
 cargo test --quiet

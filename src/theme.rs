@@ -9,6 +9,8 @@ pub struct Theme {
     pub bg: Col,
     pub fg: Col,
     dark: bool,
+    /// Two colours only: accents become bold or inverted text.
+    mono: bool,
 }
 
 /// The 16 standard colours with their English and German names.
@@ -79,12 +81,13 @@ fn blend(a: Col, b: Col, t: f32) -> Col {
 }
 
 impl Theme {
-    pub fn new(bg: Col, fg: Option<Col>) -> Theme {
+    pub fn new(bg: Col, fg: Option<Col>, mono: bool) -> Theme {
         if bg == Col::Default {
             return Theme {
                 bg,
                 fg: Col::Default,
                 dark: true,
+                mono,
             };
         }
         let dark = bg.luma() < 0.5;
@@ -93,12 +96,15 @@ impl Theme {
             Some(c) if c != Col::Default && (c.luma() - bg.luma()).abs() > 0.2 => c,
             _ => auto,
         };
-        Theme { bg, fg, dark }
+        Theme { bg, fg, dark, mono }
     }
 
     /// An accent colour, replaced by the text colour if it would be too close
     /// to the background.
     fn accent(&self, on_dark: u8, on_light: u8) -> Style {
+        if self.mono {
+            return self.text();
+        }
         if self.bg == Col::Default {
             return Style::new(
                 Col::Ansi(if on_dark >= 8 { on_dark - 8 } else { on_dark }),
@@ -117,6 +123,9 @@ impl Theme {
     /// A Made by Moritz colour on dark backgrounds; on light ones (or when
     /// it would not stand out) the given standard colour or the text colour.
     fn brand(&self, c: (u8, u8, u8), on_light: u8) -> Style {
+        if self.mono {
+            return self.text();
+        }
         if self.bg == Col::Default {
             return Style::new(Col::Ansi(on_light), self.bg);
         }
@@ -139,12 +148,18 @@ impl Theme {
     }
     /// Secondary text: column titles, details, hints.
     pub fn dim(&self) -> Style {
+        if self.mono {
+            return self.text();
+        }
         if self.bg == Col::Default {
             return Style::new(Col::Ansi(8), self.bg);
         }
         Style::new(blend(self.fg, self.bg, 0.68), self.bg)
     }
     pub fn frame(&self) -> Style {
+        if self.mono {
+            return self.text();
+        }
         if self.bg == Col::Default {
             return Style::new(Col::Ansi(8), self.bg);
         }
@@ -154,7 +169,7 @@ impl Theme {
     /// that stands out from the background, otherwise inverted text.
     pub fn bar(&self) -> Style {
         let v = Col::Rgb(brand::VIOLET.0, brand::VIOLET.1, brand::VIOLET.2);
-        if self.bg != Col::Default && (v.luma() - self.bg.luma()).abs() > 0.25 {
+        if !self.mono && self.bg != Col::Default && (v.luma() - self.bg.luma()).abs() > 0.25 {
             Style::new(Col::Ansi(15), v)
         } else {
             self.text().inv()
@@ -196,6 +211,9 @@ impl Theme {
         self.brand(brand::PINK, 5)
     }
     pub fn keyword(&self) -> Style {
+        if self.mono {
+            return self.text().bold();
+        }
         self.brand(brand::BLUE, 4)
     }
     pub fn section(&self) -> Style {
@@ -223,12 +241,30 @@ mod tests {
 
     #[test]
     fn contrast() {
-        assert_eq!(Theme::new(Col::Ansi(0), None).fg, Col::Ansi(15));
-        assert_eq!(Theme::new(Col::Ansi(15), None).fg, Col::Ansi(0));
-        assert_eq!(Theme::new(Col::Rgb(250, 240, 200), None).fg, Col::Ansi(0));
+        assert_eq!(Theme::new(Col::Ansi(0), None, false).fg, Col::Ansi(15));
+        assert_eq!(Theme::new(Col::Ansi(15), None, false).fg, Col::Ansi(0));
+        assert_eq!(
+            Theme::new(Col::Rgb(250, 240, 200), None, false).fg,
+            Col::Ansi(0)
+        );
+        // mono uses nothing but the two colours
+        let m = Theme::new(Col::Ansi(0), None, true);
+        for st in [
+            m.key(),
+            m.dir(),
+            m.dim(),
+            m.frame(),
+            m.marked(),
+            m.string(),
+            m.error(),
+            m.banner(1),
+        ] {
+            assert_eq!((st.fg, st.bg), (Col::Ansi(15), Col::Ansi(0)));
+        }
+        assert_eq!((m.bar().fg, m.bar().bg), (Col::Ansi(0), Col::Ansi(15)));
         // unreadable text colour is replaced
         assert_eq!(
-            Theme::new(Col::Ansi(0), Some(Col::Rgb(10, 10, 10))).fg,
+            Theme::new(Col::Ansi(0), Some(Col::Rgb(10, 10, 10)), false).fg,
             Col::Ansi(15)
         );
     }

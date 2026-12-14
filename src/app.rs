@@ -103,7 +103,7 @@ fn choose_language(ui: &mut Ui, cfg: &mut Config) {
 }
 
 pub fn run(start: Start, mut cfg: Config) -> i32 {
-    let theme = Theme::new(cfg.color, cfg.text_color);
+    let theme = Theme::new(cfg.color, cfg.text_color, cfg.mono);
     let mut ui = match Ui::new(theme) {
         Ok(ui) => ui,
         Err(e) => {
