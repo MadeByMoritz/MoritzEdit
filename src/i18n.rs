@@ -1,0 +1,521 @@
+//! All texts of the interface, in English and German.
+
+use std::sync::atomic::{AtomicU8, Ordering};
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Lang {
+    En,
+    De,
+}
+
+static CURRENT: AtomicU8 = AtomicU8::new(0);
+
+impl Lang {
+    pub fn parse(s: &str) -> Option<Lang> {
+        match s.trim().to_lowercase().as_str() {
+            "en" | "eng" | "english" | "englisch" => Some(Lang::En),
+            "de" | "ger" | "deu" | "german" | "deutsch" => Some(Lang::De),
+            _ => None,
+        }
+    }
+
+    pub fn code(self) -> &'static str {
+        match self {
+            Lang::En => "en",
+            Lang::De => "de",
+        }
+    }
+
+    pub fn other(self) -> Lang {
+        match self {
+            Lang::En => Lang::De,
+            Lang::De => Lang::En,
+        }
+    }
+
+    /// Guess from the system locale.
+    pub fn from_env() -> Lang {
+        let loc = ["LC_ALL", "LC_MESSAGES", "LANG"]
+            .iter()
+            .filter_map(|v| std::env::var(v).ok())
+            .find(|v| !v.is_empty())
+            .unwrap_or_default();
+        if loc.to_lowercase().starts_with("de") {
+            Lang::De
+        } else {
+            Lang::En
+        }
+    }
+}
+
+pub fn set_lang(l: Lang) {
+    CURRENT.store(l as u8, Ordering::Relaxed);
+}
+
+pub fn lang() -> Lang {
+    if CURRENT.load(Ordering::Relaxed) == 1 {
+        Lang::De
+    } else {
+        Lang::En
+    }
+}
+
+macro_rules! messages {
+    ($($id:ident: $en:expr, $de:expr;)*) => {
+        #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+        pub enum M { $($id),* }
+
+        /// Text of a message in the current language.
+        pub fn t(m: M) -> &'static str {
+            match (m, lang()) {
+                $((M::$id, Lang::En) => $en, (M::$id, Lang::De) => $de,)*
+            }
+        }
+    };
+}
+
+/// Text with `{0}`, `{1}` … replaced by the arguments.
+pub fn tf(m: M, args: &[&str]) -> String {
+    let mut s = t(m).to_string();
+    for (i, a) in args.iter().enumerate() {
+        s = s.replace(&format!("{{{i}}}"), a);
+    }
+    s
+}
+
+/// A choice written as `key|Label`.
+pub fn opt(m: M) -> (char, &'static str) {
+    let s = t(m);
+    let (k, label) = s.split_once('|').unwrap_or(("?", s));
+    (k.chars().next().unwrap_or('?'), label)
+}
+
+messages! {
+    // --- general -----------------------------------------------------------
+    TooSmall: "Window too small", "Fenster zu klein";
+    Cancelled: "Cancelled", "Abgebrochen";
+    NotFound: "Not found: {0}", "Nicht gefunden: {0}";
+    HintEnterEsc: "Enter: OK    Esc: cancel", "Enter: OK    Esc: abbrechen";
+    HintEscStops: "Esc stops the operation", "Esc bricht den Vorgang ab";
+    HelpTitle: "Moritz Edit – Help", "Moritz Edit – Hilfe";
+    OptYes: "y|Yes", "j|Ja";
+    OptNo: "n|No", "n|Nein";
+    OptAll: "a|All", "a|Alle";
+    OptOverwrite: "o|Overwrite", "u|Überschreiben";
+    OptSkip: "s|Skip", "b|Behalten";
+    OptOverAll: "a|Overwrite all", "a|Alle überschreiben";
+    OptNone: "n|Skip all", "k|Keine überschreiben";
+
+    // --- key bar -----------------------------------------------------------
+    KQuit: "Quit", "Beenden";
+    KHelp: "Help", "Hilfe";
+    KOpen: "Open", "Öffnen";
+    KSwitch: "Switch", "Wechseln";
+    KCopy: "Copy", "Kopieren";
+    KMove: "Move", "Bewegen";
+    KRename: "Rename", "Umbenenn.";
+    KDelete: "Delete", "Löschen";
+    KNewFile: "New file", "Datei+";
+    KNewDir: "New dir", "Ordner+";
+    KSearch: "Search", "Suchen";
+    KGoto: "Go to", "Gehe zu";
+    KAccept: "OK", "OK";
+    KCancel: "Cancel", "Abbruch";
+    KNextHit: "Next", "Nächster";
+    KPrevHit: "Previous", "Voriger";
+    KScroll: "Scroll", "Blättern";
+    KClose: "Close", "Schließen";
+    KCloseFile: "Close", "Schließen";
+    KSave: "Save", "Speichern";
+    KWriteOut: "Save as", "Sp. unter";
+    KReplace: "Replace", "Ersetzen";
+    KGotoLine: "Go line", "Zeile";
+    KCut: "Cut", "Ausschn.";
+    KCopyText: "Copy", "Kopieren";
+    KPaste: "Paste", "Einfügen";
+    KUndo: "Undo", "Zurück";
+    KRedo: "Redo", "Wiederh.";
+    KCase: "Case", "Groß/klein";
+    KComplete: "Complete", "Ergänzen";
+
+    // --- file manager ------------------------------------------------------
+    ColName: "Name", "Name";
+    ColSize: "Size", "Größe";
+    ColModified: "Modified", "Geändert";
+    ColRights: "Rights", "Rechte";
+    DirTag: "DIR", "ORDNER";
+    ParentDir: "Parent folder", "Übergeordneter Ordner";
+    SortName: "by name", "nach Name";
+    SortSize: "by size", "nach Größe";
+    SortTime: "by date", "nach Datum";
+    SortExt: "by type", "nach Typ";
+    Items: "{0} items", "{0} Einträge";
+    Item1: "1 item", "1 Eintrag";
+    NItems: "{0} items", "{0} Einträge";
+    MarkedSum: "{0} marked, {1}", "{0} markiert, {1}";
+    Free: "{0} free", "{0} frei";
+    Reloaded: "Folders read again", "Ordner neu eingelesen";
+    HiddenOn: "Hidden files are shown", "Versteckte Dateien werden angezeigt";
+    HiddenOff: "Hidden files are not shown", "Versteckte Dateien werden ausgeblendet";
+    LangNow: "Language: English", "Sprache: Deutsch";
+    SearchLabel: "Search", "Suchen";
+    RenameTitle: "Rename", "Umbenennen";
+    RenameAsk: "New name for \"{0}\":", "Neuer Name für „{0}“:";
+    Renamed: "\"{0}\" is now called \"{1}\"", "„{0}“ heißt jetzt „{1}“";
+    BadName: "That name cannot be used", "Dieser Name geht nicht";
+    Exists: "\"{0}\" already exists", "„{0}“ gibt es schon";
+    NewFileTitle: "New file", "Neue Datei";
+    NewFileAsk: "Name of the new file:", "Name der neuen Datei:";
+    NewDirTitle: "New folder", "Neuer Ordner";
+    NewDirAsk: "Name of the new folder:", "Name des neuen Ordners:";
+    Created: "Created \"{0}\"", "„{0}“ angelegt";
+    GotoTitle: "Go to", "Gehe zu";
+    GotoAsk: "Folder or file (Tab completes):", "Ordner oder Datei (Tab ergänzt):";
+    DeleteTitle: "Delete", "Löschen";
+    DeleteAsk: "Delete \"{0}\"?", "„{0}“ löschen?";
+    DeleteDirAsk: "Delete the folder \"{0}\" with everything in it?", "Ordner „{0}“ mit allem darin löschen?";
+    DeleteManyAsk: "Delete {0} marked items?", "{0} markierte Einträge löschen?";
+    NoUndo: "This cannot be undone.", "Das lässt sich nicht rückgängig machen.";
+    Deleted: "Deleted: {0}", "Gelöscht: {0}";
+    CopyTitle: "Copy", "Kopieren";
+    CopyAsAsk: "Both sides show the same folder. Copy \"{0}\" as:", "Beide Seiten zeigen denselben Ordner. „{0}“ kopieren als:";
+    CopySuffix: "copy", "kopie";
+    Copied: "Copied to the other side: {0}", "Auf die andere Seite kopiert: {0}";
+    MoveTitle: "Move", "Verschieben";
+    MoveAsk: "Move {0} to", "{0} verschieben nach";
+    Moved: "Moved to the other side: {0}", "Auf die andere Seite verschoben: {0}";
+    SameDir: "Both sides show the same folder", "Beide Seiten zeigen denselben Ordner";
+    IntoItself: "\"{0}\" cannot be put into itself", "„{0}“ kann nicht in sich selbst gelegt werden";
+    ExistsTitle: "Already there", "Schon vorhanden";
+    ExistsAsk: "The target already exists:", "Das Ziel gibt es schon:";
+    NothingDone: "Nothing changed", "Nichts geändert";
+    RightsTitle: "Rights", "Rechte";
+    RightsAsk: "Rights of \"{0}\" as digits, for example 644 or 755:", "Rechte von „{0}“ als Ziffern, zum Beispiel 644 oder 755:";
+    RightsNow: "Now: {0}", "Jetzt: {0}";
+    RightsBad: "Rights are three or four digits from 0 to 7", "Rechte sind drei oder vier Ziffern von 0 bis 7";
+    RightsSet: "Rights of \"{0}\" are now {1}", "„{0}“ hat jetzt die Rechte {1}";
+    DirSizeTitle: "Folder size", "Ordnergröße";
+    DirSize: "\"{0}\": {1} in {2} files", "„{0}“: {1} in {2} Dateien";
+    ShellHint: "mzed: type \"exit\" to come back", "mzed: mit „exit“ geht es zurück";
+    OpenTitle: "Open", "Öffnen";
+    BigFileAsk: "\"{0}\" is large ({1}). Open it anyway?", "„{0}“ ist groß ({1}). Trotzdem öffnen?";
+    BinaryAsk: "\"{0}\" does not look like text. Open it anyway?", "„{0}“ sieht nicht nach Text aus. Trotzdem öffnen?";
+
+    // --- editor ------------------------------------------------------------
+    NoName: "New text", "Neuer Text";
+    NewFile: "New file", "Neue Datei";
+    IsDir: "{0} is a folder", "{0} ist ein Ordner";
+    ReadLines: "{0} lines read", "{0} Zeilen gelesen";
+    ReadLinesRo: "{0} lines read – no permission to write this file", "{0} Zeilen gelesen – keine Schreibrechte für diese Datei";
+    TagModified: "  [changed]", "  [geändert]";
+    TagReadonly: "  [read-only]", "  [nur lesen]";
+    Line: "Line", "Zeile";
+    Column: "Col", "Sp.";
+    NothingUndo: "Nothing to undo", "Nichts rückgängig zu machen";
+    NothingRedo: "Nothing to redo", "Nichts zu wiederholen";
+    Undone: "Undone", "Rückgängig gemacht";
+    Redone: "Redone", "Wiederholt";
+    Selecting: "Selecting: arrow keys extend, ^C copies, ^K cuts, Esc ends", "Auswahl: Pfeiltasten erweitern, ^C kopiert, ^K schneidet aus, Esc beendet";
+    AllSelected: "Everything selected", "Alles ausgewählt";
+    MarkOn: "Selection started", "Auswahl begonnen";
+    MarkOff: "Selection ended", "Auswahl beendet";
+    CopiedChars: "{0} characters copied", "{0} Zeichen kopiert";
+    CopiedLine: "Line copied", "Zeile kopiert";
+    CutChars: "{0} characters cut", "{0} Zeichen ausgeschnitten";
+    CutLine: "Line cut", "Zeile ausgeschnitten";
+    ClipEmpty: "Nothing copied yet", "Noch nichts kopiert";
+    NoQuery: "Nothing searched yet", "Noch nichts gesucht";
+    Wrapped: "Continued from the start", "Am Anfang weitergesucht";
+    CaseTag: " (exact case)", " (Groß/klein genau)";
+    ReplaceLabel: "Replace", "Ersetzen";
+    ReplaceWith: "Replace with", "Ersetzen durch";
+    ReplaceAsk: "Replace this one?", "Diese Stelle ersetzen?";
+    Replaced: "{0} replaced", "{0} ersetzt";
+    GotoLine: "Line, column", "Zeile, Spalte";
+    BadNumber: "That is not a line number", "Das ist keine Zeilennummer";
+    InsertFile: "Insert file", "Datei einfügen";
+    Inserted: "Inserted {0}", "{0} eingefügt";
+    WriteName: "Save as", "Speichern unter";
+    OverwriteAsk: "{0} exists. Overwrite?", "{0} gibt es schon. Überschreiben?";
+    SaveAsk: "Save the changes?", "Änderungen speichern?";
+    Wrote: "{0} lines saved", "{0} Zeilen gespeichert";
+    WroteUtf8: "{0} lines saved (converted to UTF-8)", "{0} Zeilen gespeichert (in UTF-8 umgewandelt)";
+
+    // --- command line ------------------------------------------------------
+    ChooseLang: "Language / Sprache", "Language / Sprache";
+    LangSet: "mzed now speaks English.", "mzed spricht jetzt Deutsch.";
+    LangBad: "Unknown language. Use: mzed lang eng   or   mzed lang ger", "Unbekannte Sprache. Möglich: mzed lang eng   oder   mzed lang ger";
+    LangIs: "Language: English. Change it with: mzed lang ger", "Sprache: Deutsch. Ändern mit: mzed lang eng";
+    ColorSet: "Background: {0}, text: {1}.", "Hintergrund: {0}, Schrift: {1}.";
+    ColorBad: "Unknown colour \"{0}\".", "Unbekannte Farbe „{0}“.";
+    ColorHelp: "Use one of these names or a hex code such as #1e1e2e:", "Möglich sind diese Namen oder ein Hexcode wie #1e1e2e:";
+    NotATerminal: "mzed needs a terminal to run in.", "mzed braucht ein Terminal.";
+    EmergencySaved: "mzed: unsaved text was kept in {0}", "mzed: ungespeicherter Text liegt in {0}";
+    Usage:
+"Usage:
+  mzed                  file manager in the current folder
+  mzed DIR [DIR2]       file manager in DIR (second side: DIR2)
+  mzed FILE             edit FILE; Ctrl+X goes back to the shell
+  mzed +LINE FILE       edit FILE and jump to LINE
+  mzed lang eng|ger     language of the interface
+  mzed color COLOR      background colour: a name (black, blue, pink ...)
+                        or a hex code (#1e1e2e); the text colour follows
+  mzed color BG TEXT    background and text colour
+  mzed color reset      back to black with white text
+  mzed help             this text and all keys
+  mzed --version        version number
+",
+"Aufruf:
+  mzed                  Dateimanager im aktuellen Ordner
+  mzed ORDNER [ORDNER2] Dateimanager in ORDNER (zweite Seite: ORDNER2)
+  mzed DATEI            DATEI bearbeiten; Strg+X geht zurück zur Shell
+  mzed +ZEILE DATEI     DATEI bearbeiten und zu ZEILE springen
+  mzed lang eng|ger     Sprache der Oberfläche
+  mzed color FARBE      Hintergrundfarbe: ein Name (black, blue, pink ...)
+                        oder ein Hexcode (#1e1e2e); die Schrift passt sich an
+  mzed color HG SCHRIFT Hintergrund- und Schriftfarbe
+  mzed color reset      zurück zu Schwarz mit weißer Schrift
+  mzed help             dieser Text und alle Tasten
+  mzed --version        Versionsnummer
+";
+
+    // --- help pages --------------------------------------------------------
+    HelpManager:
+"# File manager
+Two folders side by side. The bright frame marks the side you are on.
+
+  Up / Down, PgUp / PgDn, Home / End   move
+  Tab                 switch to the other side
+  Enter               open a folder, or edit a file
+  Left / Backspace    go to the parent folder
+  Right               open the folder under the cursor
+  a letter            jump to the next name starting with it
+
+# Files
+  Ctrl+K   copy to the other side
+  Ctrl+V   move to the other side
+  Ctrl+U   rename
+  Ctrl+D   delete (always asks first)
+  Ctrl+N   new file, opened in the editor right away
+  Ctrl+F   new folder
+  Ctrl+B   change the rights (chmod), typed as digits
+  Space    mark or unmark; copy, move and delete then
+           apply to all marked entries
+
+# Finding your way
+  Ctrl+W   search by name while you type
+  Ctrl+L   go to a folder or file by typing its path
+  Ctrl+E   show this folder on the other side as well
+  Ctrl+Y   add up the size of the folder under the cursor
+  ~        go to your home folder
+  Ctrl+R   read both folders again
+  Ctrl+S   sort by name, size, date or type
+  Ctrl+A   show or hide hidden files
+
+# Other
+  Ctrl+T   open a shell in this folder (\"exit\" returns)
+  Alt+L    switch between English and German
+  Ctrl+G   this help (also F1)
+  Ctrl+X   quit mzed
+
+The line under each list shows rights, owner, exact size and the
+time of the last change of the entry under the cursor.
+
+Colours: mzed color blue, mzed color #1e1e2e (run in the shell).
+
+Idea and inspiration: GNU nano and GNU Midnight Commander.
+mzed is written from scratch and contains no code from either.",
+"# Dateimanager
+Zwei Ordner nebeneinander. Der helle Rahmen zeigt, auf welcher Seite du bist.
+
+  Hoch / Runter, Bild hoch / runter, Pos1 / Ende   bewegen
+  Tab                 auf die andere Seite wechseln
+  Enter               Ordner öffnen oder Datei bearbeiten
+  Links / Rücktaste   in den übergeordneten Ordner
+  Rechts              Ordner unter dem Cursor öffnen
+  ein Buchstabe       zum nächsten Namen mit diesem Anfang springen
+
+# Dateien
+  Strg+K   auf die andere Seite kopieren
+  Strg+V   auf die andere Seite verschieben
+  Strg+U   umbenennen
+  Strg+D   löschen (fragt immer nach)
+  Strg+N   neue Datei, wird gleich im Editor geöffnet
+  Strg+F   neuer Ordner
+  Strg+B   Rechte ändern (chmod), als Ziffern eingetippt
+  Leertaste  markieren oder Markierung aufheben; Kopieren,
+           Verschieben und Löschen gelten dann für alle markierten
+
+# Zurechtfinden
+  Strg+W   beim Tippen nach Namen suchen
+  Strg+L   Ordner oder Datei über den Pfad ansteuern
+  Strg+E   diesen Ordner auch auf der anderen Seite zeigen
+  Strg+Y   Größe des Ordners unter dem Cursor zusammenzählen
+  ~        in den eigenen Home-Ordner springen
+  Strg+R   beide Ordner neu einlesen
+  Strg+S   sortieren nach Name, Größe, Datum oder Typ
+  Strg+A   versteckte Dateien ein- oder ausblenden
+
+# Sonstiges
+  Strg+T   Shell in diesem Ordner öffnen (zurück mit „exit“)
+  Alt+L    zwischen Deutsch und Englisch umschalten
+  Strg+G   diese Hilfe (auch F1)
+  Strg+X   mzed beenden
+
+Die Zeile unter jeder Liste zeigt Rechte, Besitzer, genaue Größe und
+den Zeitpunkt der letzten Änderung des Eintrags unter dem Cursor.
+
+Farben: mzed color blue, mzed color #1e1e2e (in der Shell eingeben).
+
+Idee und Vorbild: GNU nano und GNU Midnight Commander.
+mzed ist von Grund auf neu geschrieben und enthält keinen Code von beiden.";
+
+    HelpEditor:
+"# Editor
+Just type. The keys follow nano, plus a few everyday ones.
+
+# File
+  Ctrl+S   save
+  Ctrl+O   save under a name you type
+  Ctrl+X   close; with unsaved changes it asks whether to save,
+           then for the file name, as nano does
+  Ctrl+R   insert another file at the cursor
+
+# Selecting text
+  Hold Space and press an arrow key: the selection starts where
+  the cursor is and grows with every arrow key. The Space you
+  held is not typed.
+  Shift+arrow keys work too; so does Alt+A (start, then move).
+  Ctrl+T selects the whole text.
+  Esc ends the selection. Typing never deletes selected text.
+
+# Copy and paste
+  Ctrl+C   copy the selection (without one: the current line)
+  Ctrl+K   cut the selection (without one: the current line;
+           several Ctrl+K in a row collect the lines)
+  Ctrl+V   paste (Ctrl+U does the same, as in nano)
+  Backspace / Delete remove a selection.
+
+# Undo
+  Ctrl+Z   undo          Ctrl+Y   redo
+
+# Search
+  Ctrl+W   search (Enter alone repeats the last search)
+  Alt+W    next match (also F3)
+  Ctrl+\\   search and replace
+  Alt+C    in the search prompt: exact upper/lower case on or off
+  Ctrl+L   go to a line: 120 or 120,8 (also Ctrl+_)
+
+# Moving
+  arrow keys, Home / End, PgUp / PgDn
+  Ctrl+Left / Ctrl+Right   word by word
+  Ctrl+Home / Ctrl+End     start / end of the text
+  Ctrl+A / Ctrl+E          start / end of the line
+
+# More
+  Tab / Shift+Tab   with a selection: indent / unindent the lines
+  Alt+Up / Alt+Down move the current line up / down
+  Alt+D             duplicate the current line
+  Ctrl+Delete       delete to the end of the word
+  Alt+N             line numbers on or off
+  Ctrl+G            this help (also F1)
+
+Different from nano: Ctrl+C copies, Ctrl+V pastes, Ctrl+Z undoes
+and Ctrl+Y redoes.",
+"# Editor
+Einfach lostippen. Die Tasten folgen nano, dazu ein paar alltägliche.
+
+# Datei
+  Strg+S   speichern
+  Strg+O   unter einem Namen speichern, den du eintippst
+  Strg+X   schließen; bei ungespeicherten Änderungen fragt es, ob
+           gespeichert werden soll, dann nach dem Dateinamen, wie nano
+  Strg+R   eine andere Datei an der Cursorstelle einfügen
+
+# Text auswählen
+  Leertaste halten und eine Pfeiltaste drücken: Die Auswahl beginnt
+  an der Cursorstelle und wächst mit jeder Pfeiltaste. Das gehaltene
+  Leerzeichen wird nicht geschrieben.
+  Umschalt+Pfeiltasten gehen auch, ebenso Alt+A (starten, dann bewegen).
+  Strg+T wählt den ganzen Text aus.
+  Esc beendet die Auswahl. Tippen löscht ausgewählten Text nie.
+
+# Kopieren und Einfügen
+  Strg+C   Auswahl kopieren (ohne Auswahl: die aktuelle Zeile)
+  Strg+K   Auswahl ausschneiden (ohne Auswahl: die aktuelle Zeile;
+           mehrmals Strg+K hintereinander sammelt die Zeilen)
+  Strg+V   einfügen (Strg+U macht dasselbe, wie in nano)
+  Rücktaste / Entf löschen eine Auswahl.
+
+# Rückgängig
+  Strg+Z   rückgängig    Strg+Y   wiederholen
+
+# Suchen
+  Strg+W   suchen (nur Enter wiederholt die letzte Suche)
+  Alt+W    nächster Treffer (auch F3)
+  Strg+\\   suchen und ersetzen
+  Alt+C    in der Sucheingabe: Groß-/Kleinschreibung genau, an oder aus
+  Strg+L   zu einer Zeile springen: 120 oder 120,8 (auch Strg+_)
+
+# Bewegen
+  Pfeiltasten, Pos1 / Ende, Bild hoch / runter
+  Strg+Links / Strg+Rechts   wortweise
+  Strg+Pos1 / Strg+Ende      Anfang / Ende des Textes
+  Strg+A / Strg+E            Anfang / Ende der Zeile
+
+# Weiteres
+  Tab / Umschalt+Tab   mit Auswahl: Zeilen ein- / ausrücken
+  Alt+Hoch / Alt+Runter Zeile nach oben / unten schieben
+  Alt+D                aktuelle Zeile verdoppeln
+  Strg+Entf            bis zum Wortende löschen
+  Alt+N                Zeilennummern an oder aus
+  Strg+G               diese Hilfe (auch F1)
+
+Anders als in nano: Strg+C kopiert, Strg+V fügt ein, Strg+Z macht
+rückgängig und Strg+Y wiederholt.";
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn languages() {
+        assert_eq!(Lang::parse("ger"), Some(Lang::De));
+        assert_eq!(Lang::parse("ENG"), Some(Lang::En));
+        assert_eq!(Lang::parse("fr"), None);
+    }
+
+    #[test]
+    fn options_have_keys() {
+        for l in [Lang::En, Lang::De] {
+            set_lang(l);
+            for m in [
+                M::OptYes,
+                M::OptNo,
+                M::OptAll,
+                M::OptOverwrite,
+                M::OptSkip,
+                M::OptOverAll,
+                M::OptNone,
+            ] {
+                let (k, label) = opt(m);
+                assert!(k.is_alphabetic() && !label.is_empty());
+            }
+            // the four answers of the "already exists" question need different keys
+            let keys = [
+                opt(M::OptOverwrite).0,
+                opt(M::OptSkip).0,
+                opt(M::OptOverAll).0,
+                opt(M::OptNone).0,
+            ];
+            for i in 0..4 {
+                for j in i + 1..4 {
+                    assert_ne!(keys[i], keys[j]);
+                }
+            }
+        }
+        set_lang(Lang::En);
+        assert_eq!(tf(M::Renamed, &["a", "b"]), "\"a\" is now called \"b\"");
+    }
+}
