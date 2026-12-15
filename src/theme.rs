@@ -20,6 +20,7 @@ const TEXT: Col = Col::Rgb(0xF2, 0xF2, 0xF6);
 const DIM: Col = Col::Rgb(0x9A, 0x9A, 0xA8);
 const WHITE: Col = Col::Rgb(0xFF, 0xFF, 0xFF);
 const PINK: Col = Col::Rgb(0xFF, 0x3D, 0x81);
+const LIGHT_PINK: Col = Col::Rgb(0xFF, 0xC4, 0xD3);
 const LINK: Col = Col::Rgb(0xFF, 0x8F, 0xB3);
 const SUCCESS: Col = Col::Rgb(0x4F, 0xB3, 0x7A);
 const WARNING: Col = Col::Rgb(0xE8, 0xA3, 0x3D);
@@ -222,7 +223,7 @@ impl Theme {
         self.focus().bold()
     }
     pub fn dir(&self) -> Style {
-        self.accent(BLUE, 4).bold()
+        self.accent(LIGHT_PINK, 5).bold()
     }
     pub fn exec(&self) -> Style {
         self.accent(SUCCESS, 2)
@@ -285,6 +286,9 @@ mod tests {
         assert_eq!(color_name(th.search().bg), "#8a5a12");
         assert_eq!(color_name(th.dialog().bg), "#222229");
         assert_eq!(color_name(th.dialog().field().bg), "#131318");
+        assert_eq!(color_name(th.dir().fg), "#ffc4d3");
+        assert_eq!(th.dir().bg, th.bg);
+        assert!(th.dir().bold);
         assert_eq!(color_name(th.link().fg), "#ff8fb3");
         assert_eq!(color_name(th.marked().fg), "#e8a33d");
         assert_eq!(color_name(th.exec().fg), "#4fb37a");
