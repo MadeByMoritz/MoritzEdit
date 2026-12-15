@@ -103,8 +103,13 @@ impl Ui {
         r
     }
 
-    /// Centered dialog frame with a title; returns the inner area.
-    fn dialog(&mut self, title: &str, inner_w: usize, inner_h: usize) -> (usize, usize, usize) {
+    /// Centered dialog frame with a title. Return the inner area and its theme.
+    fn dialog(
+        &mut self,
+        title: &str,
+        inner_w: usize,
+        inner_h: usize,
+    ) -> (usize, usize, usize, Theme) {
         let (sw, sh) = (self.screen.w, self.screen.h);
         let w = (inner_w + 4).min(sw.saturating_sub(2)).max(10);
         let h = (inner_h + 2).min(sh);
@@ -121,11 +126,12 @@ impl Ui {
                 };
             }
         }
-        frame(&mut self.screen, &self.theme, x, y, w, h, self.theme.text());
+        let th = self.theme.dialog();
+        frame(&mut self.screen, &th, x, y, w, h, th.focus());
         let title = format!(" {} ", clip(title, w.saturating_sub(6)));
         let tx = x + (w - str_width(&title)) / 2;
-        self.screen.put(tx, y, w, &title, self.theme.bar().bold());
-        (x + 2, y + 1, w - 4)
+        self.screen.put(tx, y, w, &title, th.bar().bold());
+        (x + 2, y + 1, w - 4, th)
     }
 
     /// Ask for one line of text in a dialog. `fresh` means the proposed text
@@ -150,15 +156,15 @@ impl Ui {
                 .unwrap_or(0)
                 .max(str_width(initial) + 8)
                 .max(46);
-            let (x, y, w) = self.dialog(title, want, lines.len() + 4);
+            let (x, y, w, th) = self.dialog(title, want, lines.len() + 4);
             for (i, l) in lines.iter().enumerate() {
-                self.screen.put(x, y + i, w, l, self.theme.text());
+                self.screen.put(x, y + i, w, l, th.text());
             }
             let iy = y + lines.len() + 1;
-            let cx = input.draw(&mut self.screen, x, iy, w, &self.theme);
+            let cx = input.draw(&mut self.screen, x, iy, w, &th);
             self.screen.set_cursor(cx, iy);
             let hint = t(M::HintEnterEsc);
-            self.screen.put(x, iy + 2, w, hint, self.theme.dim());
+            self.screen.put(x, iy + 2, w, hint, th.dim());
             self.flush();
             match self.next() {
                 Ev::Key(k, _) => match k.k {
@@ -202,9 +208,9 @@ impl Ui {
                 .unwrap_or(0);
             let want = text_w.max(if stacked { widest } else { buttons }).max(30);
             let rows = lines.len() + 1 + if stacked { choices.len() } else { 1 };
-            let (x, y, w) = self.dialog(title, want, rows);
+            let (x, y, w, th) = self.dialog(title, want, rows);
             for (i, l) in lines.iter().enumerate() {
-                self.screen.put(x, y + i, w, l, self.theme.text());
+                self.screen.put(x, y + i, w, l, th.text());
             }
             let by = y + lines.len() + 1;
             let mut bx = x;
@@ -212,9 +218,9 @@ impl Ui {
                 let k = format!("[{}]", key.to_uppercase());
                 let on = marked == Some(i);
                 let (kst, lst) = if on {
-                    (self.theme.bar().bold(), self.theme.bar())
+                    (th.selection().bold(), th.selection())
                 } else {
-                    (self.theme.key(), self.theme.text())
+                    (th.key(), th.text())
                 };
                 let (cx, cy, room) = if stacked {
                     (x, by + i, w)
@@ -276,10 +282,9 @@ impl Ui {
     pub fn progress_box(&mut self, bg: Bg, title: &str, line: &str) {
         self.screen.clear();
         bg(&mut self.screen);
-        let (x, y, w) = self.dialog(title, 56, 3);
-        self.screen.put(x, y, w, line, self.theme.text());
-        self.screen
-            .put(x, y + 2, w, t(M::HintEscStops), self.theme.dim());
+        let (x, y, w, th) = self.dialog(title, 56, 3);
+        self.screen.put(x, y, w, line, th.text());
+        self.screen.put(x, y + 2, w, t(M::HintEscStops), th.dim());
         self.flush();
     }
 
@@ -523,7 +528,11 @@ impl LineInput {
         if w == 0 {
             return x;
         }
-        let style = if self.fresh { th.bar() } else { th.text() };
+        let style = if self.fresh {
+            th.selection()
+        } else {
+            th.field()
+        };
         // keep the cursor visible: scroll so that it is inside the field
         let widths: Vec<usize> = self
             .chars
@@ -538,10 +547,10 @@ impl LineInput {
             start += 1;
         }
         let visible: String = self.chars[start..].iter().collect();
-        s.fill(x, y, w, 1, ' ', th.text());
+        s.fill(x, y, w, 1, ' ', th.field());
         s.put(x, y, w, &visible, style);
         let rule = if s.utf8 { '▔' } else { '-' };
-        s.fill(x, y + 1, w, 1, rule, th.frame());
+        s.fill(x, y + 1, w, 1, rule, th.focus());
         x + before - skipped
     }
 }

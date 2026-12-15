@@ -19,7 +19,6 @@ use std::path::PathBuf;
 use app::Start;
 use config::Config;
 use i18n::{t, tf, Lang, M};
-use term::Col;
 use theme::{color_name, parse_color, Theme, COLOR_NAMES};
 
 fn absolute(p: &str) -> PathBuf {
@@ -68,7 +67,7 @@ fn cmd_color(args: &[String], cfg: &mut Config) -> i32 {
         return 0;
     }
     let (bg, fg) = if args[0] == "reset" {
-        (Col::Ansi(0), None)
+        (theme::BACKGROUND, None)
     } else {
         let Some(bg) = parse_color(&args[0]) else {
             eprintln!("{}", tf(M::ColorBad, &[&args[0]]));
@@ -136,11 +135,18 @@ fn main() {
         }
         Some("lang") => cmd_lang(args.get(1), &mut cfg),
         Some("color" | "colour" | "farbe") => cmd_color(&args[1..], &mut cfg),
-        Some(style @ ("mono" | "mbm")) => {
+        Some(style @ ("mono" | "pinkstar" | "mbm")) => {
             cfg.mono = style == "mono";
             match cfg.save() {
                 Ok(()) => {
-                    println!("{}", t(if cfg.mono { M::StyleMono } else { M::StyleMbm }));
+                    println!(
+                        "{}",
+                        t(if cfg.mono {
+                            M::StyleMono
+                        } else {
+                            M::StylePinkStar
+                        })
+                    );
                     0
                 }
                 Err(e) => {
