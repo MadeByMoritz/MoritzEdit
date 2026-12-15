@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use crate::i18n::Lang;
 use crate::sys;
 use crate::term::Col;
-use crate::theme::{color_name, parse_color};
+use crate::theme::{color_name, parse_color, BACKGROUND};
 
 #[derive(Clone, Debug)]
 pub struct Config {
@@ -38,7 +38,7 @@ impl Default for Config {
     fn default() -> Config {
         Config {
             lang: None,
-            color: Col::Ansi(0),
+            color: BACKGROUND,
             text_color: None,
             mono: false,
             rights_words: None,
@@ -81,10 +81,14 @@ fn onoff(b: bool) -> &'static str {
 
 impl Config {
     pub fn load() -> Config {
+        fs::read_to_string(config_path())
+            .map(|text| Self::parse(&text))
+            .unwrap_or_default()
+    }
+
+    fn parse(text: &str) -> Config {
         let mut c = Config::default();
-        let Ok(text) = fs::read_to_string(config_path()) else {
-            return c;
-        };
+        let mut legacy_style = false;
         for line in text.lines() {
             let line = line.trim();
             if line.is_empty() || line.starts_with('#') {
@@ -102,7 +106,10 @@ impl Config {
                     }
                 }
                 "textcolor" => c.text_color = parse_color(v).filter(|_| v != "auto"),
-                "style" => c.mono = v == "mono",
+                "style" => {
+                    legacy_style = v == "mbm";
+                    c.mono = v == "mono";
+                }
                 "rights" => c.rights_words = Some(v == "words"),
                 "autoupdate" => c.autoupdate = Some(on(v)),
                 "tabsize" => {
@@ -123,6 +130,10 @@ impl Config {
                 "sort" => c.sort = v.to_string(),
                 _ => {}
             }
+        }
+        // Old versions wrote the default black/auto pair even on first run.
+        if legacy_style && c.color == Col::Ansi(0) && c.text_color.is_none() {
+            c.color = BACKGROUND;
         }
         c
     }
@@ -149,7 +160,7 @@ impl Config {
                 .map(color_name)
                 .unwrap_or_else(|| "auto".into())
         );
-        s += &format!("style = {}\n", if self.mono { "mono" } else { "mbm" });
+        s += &format!("style = {}\n", if self.mono { "mono" } else { "pinkstar" });
         if let Some(words) = self.rights_words {
             s += &format!("rights = {}\n", if words { "words" } else { "symbols" });
         }
@@ -185,4 +196,29 @@ pub fn save_other_dir(dir: &std::path::Path) {
         let _ = fs::create_dir_all(d);
     }
     let _ = fs::write(path, format!("{}\n", dir.display()));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn old_defaults_follow_pinkstar_but_custom_colours_survive() {
+        let old = Config::parse("color = black\ntextcolor = auto\nstyle = mbm");
+        assert_eq!(old.color, Config::default().color);
+        assert!(old.to_text().contains("style = pinkstar\n"));
+        assert!(!old.mono);
+
+        let custom = Config::parse("style = mbm\ncolor = black\ntextcolor = cyan");
+        assert_eq!(custom.color, Col::Ansi(0));
+        assert_eq!(custom.text_color, Some(Col::Ansi(14)));
+        let blue = Config::parse("style = mbm\ncolor = blue");
+        assert_eq!(blue.color, Col::Ansi(12));
+
+        let black = Config::parse("style = pinkstar\ncolor = black");
+        assert_eq!(Config::parse(&black.to_text()).color, Col::Ansi(0));
+        let mono = Config::parse("color = black\nstyle = mono");
+        assert_eq!(mono.color, Col::Ansi(0));
+        assert!(mono.mono);
+    }
 }

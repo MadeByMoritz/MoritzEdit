@@ -1,8 +1,28 @@
 //! Colours of the interface. The user picks a background (and optionally a
 //! text colour); everything else is derived so that it stays readable.
 
-use crate::brand;
 use crate::term::{Col, Style};
+
+// PinkStarOS: Komet's terminal colours, graphite surfaces and pink accents.
+pub const BACKGROUND: Col = Col::Rgb(0x10, 0x10, 0x15);
+const FOREGROUND: Col = Col::Rgb(0xE6, 0xE3, 0xEB);
+const SELECTION: Col = Col::Rgb(0x5C, 0x23, 0x40);
+const SEARCH: Col = Col::Rgb(0x8A, 0x5A, 0x12);
+const BLUE: Col = Col::Rgb(0x98, 0xC2, 0xFF);
+const YELLOW: Col = Col::Rgb(0xF0, 0xC6, 0x74);
+const MAGENTA: Col = Col::Rgb(0xDD, 0xB0, 0xFF);
+
+const GRAPHITE: Col = Col::Rgb(0x3A, 0x3A, 0x44);
+const WINDOW: Col = Col::Rgb(0x22, 0x22, 0x29);
+const FIELD: Col = Col::Rgb(0x13, 0x13, 0x18);
+const GREY: Col = Col::Rgb(0x6E, 0x6E, 0x7E);
+const TEXT: Col = Col::Rgb(0xF2, 0xF2, 0xF6);
+const DIM: Col = Col::Rgb(0x9A, 0x9A, 0xA8);
+const WHITE: Col = Col::Rgb(0xFF, 0xFF, 0xFF);
+const PINK: Col = Col::Rgb(0xFF, 0x3D, 0x81);
+const LINK: Col = Col::Rgb(0xFF, 0x8F, 0xB3);
+const SUCCESS: Col = Col::Rgb(0x4F, 0xB3, 0x7A);
+const WARNING: Col = Col::Rgb(0xE8, 0xA3, 0x3D);
 
 #[derive(Clone, Copy, Debug)]
 pub struct Theme {
@@ -91,7 +111,13 @@ impl Theme {
             };
         }
         let dark = bg.luma() < 0.5;
-        let auto = if dark { Col::Ansi(15) } else { Col::Ansi(0) };
+        let auto = if bg == BACKGROUND {
+            FOREGROUND
+        } else if dark {
+            Col::Ansi(15)
+        } else {
+            Col::Ansi(0)
+        };
         let fg = match fg {
             Some(c) if c != Col::Default && (c.luma() - bg.luma()).abs() > 0.2 => c,
             _ => auto,
@@ -99,125 +125,134 @@ impl Theme {
         Theme { bg, fg, dark, mono }
     }
 
-    /// An accent colour, replaced by the text colour if it would be too close
-    /// to the background.
-    fn accent(&self, on_dark: u8, on_light: u8) -> Style {
-        if self.mono {
-            return self.text();
-        }
-        if self.bg == Col::Default {
-            return Style::new(
-                Col::Ansi(if on_dark >= 8 { on_dark - 8 } else { on_dark }),
-                self.bg,
-            );
-        }
-        let c = Col::Ansi(if self.dark { on_dark } else { on_light });
-        let c = if (c.luma() - self.bg.luma()).abs() < 0.22 {
-            self.fg
-        } else {
-            c
-        };
-        Style::new(c, self.bg)
-    }
-
-    /// A Made by Moritz colour on dark backgrounds; on light ones (or when
-    /// it would not stand out) the given standard colour or the text colour.
-    fn brand(&self, c: (u8, u8, u8), on_light: u8) -> Style {
+    /// Keep a user's background, using ANSI alternatives on light or
+    /// terminal-defined backgrounds and plain text for low contrast.
+    fn accent(&self, colour: Col, on_light: u8) -> Style {
         if self.mono {
             return self.text();
         }
         if self.bg == Col::Default {
             return Style::new(Col::Ansi(on_light), self.bg);
         }
-        let brand = Col::Rgb(c.0, c.1, c.2);
         let c = if self.dark {
-            brand
+            colour
         } else {
             Col::Ansi(on_light)
         };
-        let c = if (c.luma() - self.bg.luma()).abs() < 0.22 {
-            self.fg
+        if (c.luma() - self.bg.luma()).abs() < 0.22 {
+            self.text()
         } else {
-            c
-        };
-        Style::new(c, self.bg)
+            Style::new(c, self.bg)
+        }
     }
 
     pub fn text(&self) -> Style {
         Style::new(self.fg, self.bg)
     }
-    /// Secondary text: column titles, details, hints.
-    pub fn dim(&self) -> Style {
+
+    /// Keep custom colour pairs intact when opening a dialog.
+    pub fn dialog(self) -> Theme {
+        if !self.mono && self.bg == BACKGROUND && self.fg == FOREGROUND {
+            Theme {
+                bg: WINDOW,
+                fg: TEXT,
+                ..self
+            }
+        } else {
+            self
+        }
+    }
+
+    pub fn field(&self) -> Style {
+        if !self.mono && matches!(self.bg, BACKGROUND | WINDOW) {
+            Style::new(self.fg, FIELD)
+        } else {
+            self.text()
+        }
+    }
+
+    fn muted(&self, colour: Col, weight: f32) -> Style {
         if self.mono {
             return self.text();
         }
-        if self.bg == Col::Default {
-            return Style::new(Col::Ansi(8), self.bg);
-        }
-        Style::new(blend(self.fg, self.bg, 0.68), self.bg)
+        let fg = match self.bg {
+            Col::Default => Col::Ansi(8),
+            BACKGROUND | WINDOW => colour,
+            _ => blend(self.fg, self.bg, weight),
+        };
+        Style::new(fg, self.bg)
+    }
+
+    pub fn dim(&self) -> Style {
+        self.muted(DIM, 0.68)
     }
     pub fn frame(&self) -> Style {
-        if self.mono {
-            return self.text();
-        }
-        if self.bg == Col::Default {
-            return Style::new(Col::Ansi(8), self.bg);
-        }
-        Style::new(blend(self.fg, self.bg, 0.42), self.bg)
+        self.muted(GREY, 0.42)
     }
-    /// Title bars, the cursor bar and selected text: white on violet where
-    /// that stands out from the background, otherwise inverted text.
-    pub fn bar(&self) -> Style {
-        let v = Col::Rgb(brand::VIOLET.0, brand::VIOLET.1, brand::VIOLET.2);
-        if !self.mono && self.bg != Col::Default && (v.luma() - self.bg.luma()).abs() > 0.25 {
-            Style::new(Col::Ansi(15), v)
-        } else {
+    pub fn focus(&self) -> Style {
+        self.accent(PINK, 5)
+    }
+
+    /// Use reverse video if a highlight would disappear into the background.
+    fn highlight(&self, fg: Col, bg: Col) -> Style {
+        if self.mono || self.bg == Col::Default || (bg.luma() - self.bg.luma()).abs() < 0.08 {
             self.text().inv()
+        } else {
+            Style::new(fg, bg)
         }
     }
-    /// First and second word of the large name.
+    pub fn bar(&self) -> Style {
+        self.highlight(TEXT, GRAPHITE)
+    }
+    pub fn selection(&self) -> Style {
+        self.highlight(WHITE, SELECTION)
+    }
+    pub fn search(&self) -> Style {
+        self.highlight(WHITE, SEARCH)
+    }
+
     pub fn banner(&self, word: usize) -> Style {
         if word == 0 {
-            self.brand(brand::VIOLET, 5).bold()
+            self.text().bold()
         } else {
-            self.brand(brand::PINK, 1).bold()
+            self.focus().bold()
         }
     }
     pub fn key(&self) -> Style {
-        self.brand(brand::BLUE, 4).bold()
+        self.focus().bold()
     }
     pub fn dir(&self) -> Style {
-        self.brand(brand::BLUE, 4).bold()
+        self.accent(BLUE, 4).bold()
     }
     pub fn exec(&self) -> Style {
-        self.accent(10, 2)
+        self.accent(SUCCESS, 2)
     }
     pub fn link(&self) -> Style {
-        self.brand(brand::PINK, 5)
+        self.accent(LINK, 5)
     }
     pub fn marked(&self) -> Style {
-        self.brand(brand::YELLOW, 1).bold()
+        self.accent(WARNING, 1).bold()
     }
     pub fn error(&self) -> Style {
-        self.accent(9, 1).bold()
+        self.accent(PINK, 1).bold()
     }
     pub fn comment(&self) -> Style {
         self.dim()
     }
     pub fn string(&self) -> Style {
-        self.brand(brand::YELLOW, 2)
+        self.accent(YELLOW, 2)
     }
     pub fn number(&self) -> Style {
-        self.brand(brand::PINK, 5)
+        self.accent(MAGENTA, 5)
     }
     pub fn keyword(&self) -> Style {
         if self.mono {
             return self.text().bold();
         }
-        self.brand(brand::BLUE, 4)
+        self.accent(BLUE, 4)
     }
     pub fn section(&self) -> Style {
-        self.brand(brand::VIOLET, 5).bold()
+        self.focus().bold()
     }
 }
 
@@ -237,6 +272,40 @@ mod tests {
         assert_eq!(parse_color("#12345"), None);
         assert_eq!(color_name(Col::Rgb(1, 2, 3)), "#010203");
         assert_eq!(parse_color(&color_name(Col::Ansi(6))), Some(Col::Ansi(6)));
+    }
+
+    #[test]
+    fn pinkstar_defaults() {
+        let cfg = crate::config::Config::default();
+        let th = Theme::new(cfg.color, cfg.text_color, cfg.mono);
+        assert_eq!(color_name(th.bg), "#101015");
+        assert_eq!(color_name(th.fg), "#e6e3eb");
+        assert_eq!(color_name(th.bar().bg), "#3a3a44");
+        assert_eq!(color_name(th.selection().bg), "#5c2340");
+        assert_eq!(color_name(th.search().bg), "#8a5a12");
+        assert_eq!(color_name(th.dialog().bg), "#222229");
+        assert_eq!(color_name(th.dialog().field().bg), "#131318");
+        assert_eq!(color_name(th.link().fg), "#ff8fb3");
+        assert_eq!(color_name(th.marked().fg), "#e8a33d");
+        assert_eq!(color_name(th.exec().fg), "#4fb37a");
+        for style in [th.key(), th.focus(), th.error(), th.banner(1)] {
+            assert_eq!(color_name(style.fg), "#ff3d81");
+            assert_eq!(style.bg, th.bg);
+        }
+    }
+
+    #[test]
+    fn highlights_stay_visible_with_custom_colours() {
+        let terminal = Theme::new(Col::Default, None, false);
+        assert!(terminal.selection().rev);
+        assert!(terminal.search().rev);
+        let custom = Theme::new(SELECTION, None, false);
+        assert_eq!(custom.selection(), custom.text().inv());
+        let mono = Theme::new(BACKGROUND, None, true);
+        assert_eq!(mono.dialog().field(), mono.text());
+        assert_eq!(mono.focus(), mono.text());
+        assert_eq!(mono.selection(), mono.text().inv());
+        assert_eq!(mono.search(), mono.text().inv());
     }
 
     #[test]

@@ -16,12 +16,6 @@ pub const LATEST_URL: &str = "https://github.com/MadeByMoritz/MoritzEdit/release
 pub const MSI_URL: &str =
     "https://github.com/MadeByMoritz/MoritzEdit/releases/latest/download/mzed-windows-x86_64.msi";
 
-/// The Made by Moritz colours (red, green, blue).
-pub const VIOLET: (u8, u8, u8) = (0x7B, 0x4D, 0xFF);
-pub const PINK: (u8, u8, u8) = (0xFF, 0x3D, 0x81);
-pub const YELLOW: (u8, u8, u8) = (0xFF, 0xC2, 0x33);
-pub const BLUE: (u8, u8, u8) = (0x19, 0xC3, 0xF5);
-
 /// Letter shapes of the banner, 4 pixel rows each; drawn two rows per text
 /// line with half-block characters.
 fn glyph(c: char) -> [&'static str; 4] {

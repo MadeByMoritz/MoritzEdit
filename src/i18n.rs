@@ -294,8 +294,8 @@ messages! {
     ColorSet: "Background: {0}, text: {1}.", "Hintergrund: {0}, Schrift: {1}.";
     ColorBad: "Unknown colour \"{0}\".", "Unbekannte Farbe „{0}“.";
     ColorHelp: "Use one of these names or a hex code such as #1e1e2e:", "Möglich sind diese Namen oder ein Hexcode wie #1e1e2e:";
-    StyleMono: "Colours: black and white only. Back to the Made by Moritz colours with: mzed mbm", "Farben: nur Schwarz und Weiß. Zurück zu den Made-by-Moritz-Farben mit: mzed mbm";
-    StyleMbm: "Colours: Made by Moritz. Black and white only with: mzed mono", "Farben: Made by Moritz. Nur Schwarz und Weiß mit: mzed mono";
+    StyleMono: "Accents off. Restore PinkStarOS colours with mzed pinkstar.", "Akzente aus. Mit mzed pinkstar wieder die PinkStarOS-Farben verwenden.";
+    StylePinkStar: "PinkStarOS colours on. Turn off accents with mzed mono.", "PinkStarOS-Farben aktiv. Mit mzed mono die Akzente ausschalten.";
     LicenseNote: "mzed (Moritz Edit) is published under the Moritz Open License (MOL) 1.0. The libraries it is built with keep their own licenses. Both follow.", "mzed (Moritz Edit) steht unter der Moritz Open License (MOL) 1.0. Die verwendeten Bibliotheken behalten ihre eigenen Lizenzen. Beides folgt.";
     NotATerminal: "mzed needs a terminal to run in.", "mzed braucht ein Terminal.";
     EmergencySaved: "mzed: unsaved text was kept in {0}", "mzed: ungespeicherter Text liegt in {0}";
@@ -309,9 +309,9 @@ messages! {
   mzed color COLOR      background colour: a name (black, blue, pink ...)
                         or a hex code (#1e1e2e); the text colour follows
   mzed color BG TEXT    background and text colour
-  mzed color reset      back to black with white text
+  mzed color reset      restore the Komet background and text colours
   mzed mono             only two colours, no accents
-  mzed mbm              Made by Moritz accent colours (the default)
+  mzed pinkstar         PinkStarOS accents (default, also mzed mbm)
   mzed rights words     show file rights in words (or: symbols)
   mzed config           show the stored settings
   mzed update           install the latest version
@@ -331,9 +331,9 @@ mzedit is a second name for the same program.
   mzed color FARBE      Hintergrundfarbe: ein Name (black, blue, pink ...)
                         oder ein Hexcode (#1e1e2e); die Schrift passt sich an
   mzed color HG SCHRIFT Hintergrund- und Schriftfarbe
-  mzed color reset      zurück zu Schwarz mit weißer Schrift
+  mzed color reset      Hintergrund und Schrift von Komet wiederherstellen
   mzed mono             nur zwei Farben, keine Akzente
-  mzed mbm              Made-by-Moritz-Akzentfarben (Standard)
+  mzed pinkstar         PinkStarOS-Akzente (Standard, auch mzed mbm)
   mzed rights words     Dateirechte in Wörtern zeigen (oder: symbols)
   mzed config           gespeicherte Einstellungen zeigen
   mzed update           neueste Version installieren
@@ -391,7 +391,7 @@ cursor, its exact size and the time of its last change.
 mzed rights words / mzed rights symbols switches between words and
 the Unix form rw-r--r--.
 
-Colours: mzed color blue, mzed color #1e1e2e (run in the shell).
+Colours: mzed color blue, mzed color 1e1e2e (run in the shell).
 
 Idea and inspiration: GNU nano and GNU Midnight Commander.
 mzed is written from scratch and contains no code from either.",
@@ -439,7 +439,7 @@ Unter jeder Liste steht, wer den Eintrag unter dem Cursor lesen und
 mzed rights words / mzed rights symbols schaltet zwischen Wörtern und
 der Unix-Form rw-r--r-- um.
 
-Farben: mzed color blue, mzed color #1e1e2e (in der Shell eingeben).
+Farben: mzed color blue, mzed color 1e1e2e (in der Shell eingeben).
 
 Idee und Vorbild: GNU nano und GNU Midnight Commander.
 mzed ist von Grund auf neu geschrieben und enthält keinen Code von beiden.";

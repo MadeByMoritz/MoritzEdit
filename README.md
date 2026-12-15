@@ -12,7 +12,7 @@ Cool vibecoded editor with some features like Midnight Commander and nano: two f
 - **Editor that works like nano**, with Ctrl+C / Ctrl+V, undo and redo, and Ctrl+A to select text with the arrow keys.
 - **One small program** (under 1 MB) without dependencies. It runs on any Linux for x86-64, 64-bit ARM and 32-bit ARM (ARMv7), and on 64-bit Windows 10 and 11.
 - **English or German**, switchable at any time.
-- **Your colours:** black with white text and Made by Moritz accents by default; `mzed color blue` or `mzed color #1e1e2e` changes the background, `mzed mono` switches to plain black and white.
+- **PinkStarOS colours.** The default theme pairs Komet’s dark background and light text with graphite title bars and pink accents. Use `mzed color blue` to change the background or `mzed mono` to turn off accents.
 
 ## Install
 
@@ -59,7 +59,7 @@ With automatic updates on, mzed looks for a new release every six hours while it
 On Debian, Ubuntu and relatives you can install the package from the [release page](../../releases/latest) instead:
 
 ```sh
-sudo apt install ./mzed_0.3.1_amd64.deb
+sudo apt install ./mzed_0.3.2_amd64.deb
 ```
 
 ### Windows
@@ -88,7 +88,7 @@ With Rust installed: `cargo build --release`; the program is then `target/releas
 | `mzed +LINE FILE` | edit `FILE` and jump to `LINE` |
 | `mzed lang eng` / `mzed lang ger` | language of the interface |
 | `mzed color COLOR` | background colour (see below) |
-| `mzed mono` / `mzed mbm` | two colours only / Made by Moritz accent colours |
+| `mzed mono` / `mzed pinkstar` | two colours only / PinkStarOS accents |
 | `mzed rights words` / `mzed rights symbols` | file rights in words / as `rw-r--r--` |
 | `mzed config` | show the stored settings |
 | `mzed update` | install the latest version |
@@ -166,12 +166,14 @@ Selecting by holding Space and pressing an arrow key exists as an option (`space
 mzed color blue            # one of 16 names
 mzed color "#1e1e2e"       # or any hex colour
 mzed color white black     # background and text colour
-mzed color reset           # back to black with white text
+mzed color reset           # restore Komet background and text colours
 ```
 
-`mzed mono` turns all accents off, so only the text and background colour are used; `mzed mbm` turns them on again. These choices, like all settings, are stored in the settings file and stay until you change them.
+By default, mzed uses Komet’s background (`#101015`) and text (`#E6E3EB`). Pink (`#FF3D81`) highlights focus and shortcuts. Selections use `#5C2340` and search matches use `#8A5A12`. Terminals without true colour use the nearest available colours.
 
-The names are black, red, green, yellow, blue, pink, cyan, white, gray, darkred, darkgreen, brown, darkblue, purple, teal and silver (the German names work too). The text colour is chosen to be readable unless you give one. The accents (name, cursor bar, keys, folders) use the Made by Moritz colours on dark backgrounds.
+`mzed mono` keeps just your text and background colours. `mzed pinkstar` turns accents back on. The old command `mzed mbm` still works. When upgrading, mzed treats `style = mbm` with `color = black` and `textcolor = auto` as the old default. Run `mzed color black` to keep an ANSI black background.
+
+The names are black, red, green, yellow, blue, pink, cyan, white, gray, darkred, darkgreen, brown, darkblue, purple, teal and silver (the German names work too). The text colour is chosen to be readable unless you give one. Use `mzed color terminal` to inherit your terminal’s colours.
 
 The font is not something mzed can set: a program in a terminal only sends characters and colours, and the terminal draws them in its own font. Choose the font in the settings of your terminal program.
 
@@ -182,8 +184,8 @@ The font is not something mzed can set: a program in a terminal only sends chara
 | Key | Default | Meaning |
 |---|---|---|
 | `lang` | asked on first start | `en` or `de` |
-| `color`, `textcolor` | `black`, `auto` | colours, as for `mzed color` |
-| `style` | `mbm` | `mbm` (accent colours) or `mono` (two colours only) |
+| `color`, `textcolor` | `#101015`, `auto` | colours, as for `mzed color` |
+| `style` | `pinkstar` | `pinkstar` (PinkStarOS accents, formerly `mbm`) or `mono` (two colours only) |
 | `rights` | asked on first start | `words` or `symbols` (Linux only) |
 | `autoupdate` | asked on first start | `on` or `off` |
 | `tabsize` | `4` | width of a tab |
@@ -209,7 +211,9 @@ curl -sL 343.im/update-mzed | sh    # aktualisieren
 mzed                 # starten
 mzed lang ger        # Oberfläche auf Deutsch
 mzed color blue      # Hintergrundfarbe ändern
-mzed mono            # nur Schwarz und Weiß (zurück: mzed mbm)
+mzed color reset     # Hintergrund und Schrift von Komet wiederherstellen
+mzed mono            # nur Hintergrund und Schrift
+mzed pinkstar        # PinkStarOS-Akzente einschalten (auch mzed mbm)
 mzed rights words    # Dateirechte in Wörtern (oder: symbols)
 mzed update          # auf die neueste Version bringen
 mzed autoupdate on   # neue Versionen automatisch installieren (oder: off)

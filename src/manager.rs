@@ -282,7 +282,7 @@ impl Manager {
     ) {
         let pane = &self.panes[idx];
         let active = idx == self.active;
-        let frame_st = if active { th.text() } else { th.frame() };
+        let frame_st = if active { th.focus() } else { th.frame() };
         ui::frame(s, th, x, y, w, h, frame_st);
         let iw = w - 2;
 
@@ -373,8 +373,8 @@ impl Manager {
             let mut info = th.text();
             if row == pane.cur {
                 if active {
-                    st = th.bar().bold();
-                    info = th.bar();
+                    st = th.selection().bold();
+                    info = th.selection();
                     s.fill(x + 1, ry, iw, 1, ' ', info);
                 } else {
                     st = st.under();

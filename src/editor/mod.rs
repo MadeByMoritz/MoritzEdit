@@ -50,6 +50,15 @@ enum Rec {
     Append,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum SelectionMode {
+    Normal,
+    /// Plain arrow keys extend the selection.
+    Sticky,
+    /// A search or replace match until the user moves or edits it.
+    Search,
+}
+
 pub struct Editor {
     pub path: Option<PathBuf>,
     buf: Buffer,
@@ -58,8 +67,7 @@ pub struct Editor {
     /// Screen column the cursor tries to keep when moving up and down.
     want: usize,
     anchor: Option<Pos>,
-    /// Mark mode: plain arrow keys extend the selection.
-    sticky: bool,
+    selection_mode: SelectionMode,
     top: Cell<usize>,
     left: Cell<usize>,
     msg: Option<(String, bool)>,
@@ -186,7 +194,7 @@ impl Editor {
             cur: Pos::default(),
             want: 0,
             anchor: None,
-            sticky: false,
+            selection_mode: SelectionMode::Normal,
             top: Cell::new(0),
             left: Cell::new(0),
             msg: None,
@@ -261,8 +269,7 @@ impl Editor {
             .map(|x| x.0)
             .unwrap_or(l.len());
         self.cur = Pos::new(row, col);
-        self.anchor = None;
-        self.sticky = false;
+        self.unselect();
         self.keep_want();
     }
 
@@ -307,7 +314,14 @@ impl Editor {
 
     fn unselect(&mut self) {
         self.anchor = None;
-        self.sticky = false;
+        self.selection_mode = SelectionMode::Normal;
+    }
+
+    fn select_match(&mut self, start: Pos, end: Pos) {
+        self.anchor = Some(start);
+        self.selection_mode = SelectionMode::Search;
+        self.cur = end;
+        self.keep_want();
     }
 
     // ----- editing ---------------------------------------------------------
@@ -318,8 +332,7 @@ impl Editor {
         let end = self.buf.replace(a, b, text);
         self.cur = end;
         // positions after `a` have shifted, so an old selection start is void
-        self.anchor = None;
-        self.sticky = false;
+        self.unselect();
         let change = Change {
             at: a,
             removed,
@@ -384,13 +397,13 @@ impl Editor {
     // ----- movement --------------------------------------------------------
 
     fn go(&mut self, mv: Mv, extend: bool) {
-        if extend {
-            if self.anchor.is_none() {
-                self.anchor = Some(self.cur);
-                self.sticky = false;
+        if self.selection_mode != SelectionMode::Sticky {
+            if extend {
+                self.anchor.get_or_insert(self.cur);
+                self.selection_mode = SelectionMode::Normal;
+            } else {
+                self.unselect();
             }
-        } else if !self.sticky {
-            self.anchor = None;
         }
         let tab = self.tab();
         let last = self.buf.lines.len() - 1;
@@ -503,7 +516,7 @@ impl Editor {
         self.blocks.borrow_mut().truncate(start.row + 1);
         self.cur = start;
         self.anchor = Some(start);
-        self.sticky = true;
+        self.selection_mode = SelectionMode::Sticky;
         self.keep_want();
         self.say(t(M::Selecting).into());
     }
@@ -591,7 +604,7 @@ impl Editor {
     fn indent(&mut self, out: bool, now: Instant) {
         let (first, last) = self.line_span();
         let had_sel = self.sel().is_some();
-        let sticky = self.sticky;
+        let mode = self.selection_mode;
         let unit = self.indent_unit();
         let tab = self.tab();
         let mut rec = Rec::New(Kind::Other);
@@ -616,7 +629,10 @@ impl Editor {
         if had_sel {
             self.anchor = Some(Pos::new(first, 0));
             self.cur = Pos::new(last, self.buf.line(last).len());
-            self.sticky = sticky;
+            self.selection_mode = match mode {
+                SelectionMode::Search => SelectionMode::Normal,
+                _ => mode,
+            };
         } else {
             self.cur.col = self.cur.col.min(self.buf.line(self.cur.row).len());
             while !self.buf.line(self.cur.row).is_char_boundary(self.cur.col) {
@@ -662,10 +678,7 @@ impl Editor {
         }
         match self.find(self.cur, &self.needle()) {
             Some((a, b, wrapped)) => {
-                self.anchor = Some(a);
-                self.sticky = false;
-                self.cur = b;
-                self.keep_want();
+                self.select_match(a, b);
                 if wrapped {
                     self.say(t(M::Wrapped).into());
                 }
@@ -768,9 +781,7 @@ impl Editor {
             let mut yes = all;
             if !all {
                 // show the match selected while asking
-                self.anchor = Some(a);
-                self.cur = b;
-                self.keep_want();
+                self.select_match(a, b);
                 let choices = [opt(M::OptYes), opt(M::OptNo), opt(M::OptAll)];
                 let answer = self.choose(ui, M::ReplaceLabel, t(M::ReplaceAsk), &choices);
                 self.unselect();
@@ -1173,17 +1184,17 @@ impl Editor {
     /// Start selecting at the cursor. Pressed again right away it selects
     /// the whole text; pressed with a selection it ends it.
     fn toggle_mark(&mut self) {
-        if self.sticky && self.anchor == Some(self.cur) {
+        if self.selection_mode == SelectionMode::Sticky && self.anchor == Some(self.cur) {
             self.anchor = Some(Pos::new(0, 0));
             self.cur = self.buf.end();
             self.keep_want();
             self.say(t(M::AllSelected).into());
-        } else if self.sticky && self.anchor.is_some() {
+        } else if self.selection_mode == SelectionMode::Sticky && self.anchor.is_some() {
             self.unselect();
             self.say(t(M::MarkOff).into());
         } else {
             self.anchor = Some(self.cur);
-            self.sticky = true;
+            self.selection_mode = SelectionMode::Sticky;
         }
     }
 
@@ -1295,6 +1306,11 @@ impl Editor {
 
         // text
         let sel = self.sel();
+        let highlight = if self.selection_mode == SelectionMode::Search {
+            th.search()
+        } else {
+            th.selection()
+        };
         let mut toks: Vec<Tok> = Vec::new();
         let mut utf = [0u8; 4];
         for (i, row) in (top..total.min(top + rows)).enumerate() {
@@ -1342,7 +1358,7 @@ impl Editor {
                     st = th.error();
                 }
                 if sel.is_some_and(|(a, b)| here >= a && here < b) {
-                    st = th.bar();
+                    st = highlight;
                 }
                 let x0 = gutter + vs.max(left) - left;
                 let x1 = gutter + ve.min(left + tw) - left;
@@ -1355,7 +1371,7 @@ impl Editor {
             // a selected line break is shown as one highlighted cell
             if let Some((a, b)) = sel {
                 if a.row <= row && row < b.row && vis >= left && vis < left + tw {
-                    s.fill(gutter + vis - left, y, 1, 1, ' ', th.bar());
+                    s.fill(gutter + vis - left, y, 1, 1, ' ', highlight);
                 }
             }
         }
@@ -1365,7 +1381,7 @@ impl Editor {
         let rule = if s.utf8 { '─' } else { '-' };
         s.fill(0, h - 3, w, 1, rule, th.frame());
         let hint = (t(M::Selecting).to_string(), false);
-        let selecting = self.sticky && self.anchor.is_some();
+        let selecting = self.selection_mode == SelectionMode::Sticky && self.anchor.is_some();
         if let Some((text, err)) = self
             .msg
             .as_ref()
@@ -1451,6 +1467,19 @@ mod tests {
             e.find(Pos::new(2, 3), &n),
             Some((Pos::new(0, 0), Pos::new(0, 3), true))
         );
+    }
+
+    #[test]
+    fn extending_a_match_turns_it_into_a_normal_selection() {
+        let mut e = ed("one two");
+        e.query = "one".into();
+        e.find_next();
+        assert_eq!(e.selection_mode, SelectionMode::Search);
+        e.go(Mv::Right, true);
+        assert_eq!(e.selection_mode, SelectionMode::Normal);
+        assert_eq!(e.sel(), Some((Pos::new(0, 0), Pos::new(0, 4))));
+        e.go(Mv::Left, false);
+        assert_eq!(e.sel(), None);
     }
 
     #[test]
