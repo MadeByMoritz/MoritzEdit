@@ -59,7 +59,7 @@ With automatic updates on, mzed looks for a new release every six hours while it
 On Debian, Ubuntu and relatives you can install the package from the [release page](../../releases/latest) instead:
 
 ```sh
-sudo apt install ./mzed_0.3.2_amd64.deb
+sudo apt install ./mzed_0.3.3_amd64.deb
 ```
 
 ### Windows
@@ -169,7 +169,7 @@ mzed color white black     # background and text colour
 mzed color reset           # restore Komet background and text colours
 ```
 
-By default, mzed uses Komet’s background (`#101015`) and text (`#E6E3EB`). Pink (`#FF3D81`) highlights focus and shortcuts. Selections use `#5C2340` and search matches use `#8A5A12`. Terminals without true colour use the nearest available colours.
+By default, mzed uses Komet’s background (`#101015`) and text (`#E6E3EB`). Folder names are bold and light pink (`#FFC4D3`). A pink border (`#FF3D81`) identifies the active pane. Selections use `#5C2340` and search matches use `#8A5A12`. Terminals without true colour use the nearest available colours.
 
 `mzed mono` keeps just your text and background colours. `mzed pinkstar` turns accents back on. The old command `mzed mbm` still works. When upgrading, mzed treats `style = mbm` with `color = black` and `textcolor = auto` as the old default. Run `mzed color black` to keep an ANSI black background.
 

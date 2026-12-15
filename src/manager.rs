@@ -309,7 +309,7 @@ impl Manager {
             y,
             path_w,
             &path,
-            if active { th.bar().bold() } else { th.text() },
+            if active { th.text().bold() } else { th.text() },
         );
         if iw > str_width(&sort_tag) + 12 {
             s.put(x + w - 1 - str_width(&sort_tag), y, iw, &sort_tag, th.dim());
