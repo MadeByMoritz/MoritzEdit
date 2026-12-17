@@ -5,6 +5,8 @@ use std::time::{Duration, Instant};
 
 use crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyModifiers};
 
+use crate::sys;
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum K {
     Char(char),
@@ -71,8 +73,14 @@ pub enum Input {
 /// Wait up to `timeout` for the next input.
 pub fn read(timeout: Duration) -> io::Result<Input> {
     loop {
-        if !event::poll(timeout)? {
-            return Ok(Input::Idle);
+        // crossterm never returns from a poll on a terminal that is gone, so
+        // the waiting happens here and crossterm only collects what is there
+        sys::wait_for_terminal(Duration::ZERO)?;
+        if !event::poll(Duration::ZERO)? {
+            sys::wait_for_terminal(timeout)?;
+            if !event::poll(Duration::ZERO)? {
+                return Ok(Input::Idle);
+            }
         }
         let now = Instant::now();
         match event::read()? {

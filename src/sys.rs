@@ -6,6 +6,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 /// Set when the terminal disappears or the program is asked to end.
 pub static STOP: AtomicBool = AtomicBool::new(false);
@@ -209,6 +210,30 @@ mod imp {
             libc::signal(libc::SIGTERM, h);
             libc::signal(libc::SIGHUP, h);
         }
+    }
+
+    /// Wait until the terminal has input, a signal arrives or the time is
+    /// over. An error means that the terminal is gone. (The full-screen
+    /// program only starts with a terminal as standard input.)
+    pub fn wait_for_terminal(timeout: Duration) -> io::Result<()> {
+        let mut fd = libc::pollfd {
+            fd: libc::STDIN_FILENO,
+            events: libc::POLLIN,
+            revents: 0,
+        };
+        let ms = i32::try_from(timeout.as_millis()).unwrap_or(i32::MAX);
+        // SAFETY: one valid pollfd.
+        if unsafe { libc::poll(&mut fd, 1, ms) } < 0 {
+            let e = io::Error::last_os_error();
+            return match e.kind() {
+                io::ErrorKind::Interrupted => Ok(()),
+                _ => Err(e),
+            };
+        }
+        if fd.revents & (libc::POLLHUP | libc::POLLERR | libc::POLLNVAL) != 0 {
+            return Err(io::ErrorKind::BrokenPipe.into());
+        }
+        Ok(())
     }
 
     /// Text commands should end quietly when their reader goes away
@@ -465,6 +490,11 @@ mod imp {
         unsafe {
             SetConsoleCtrlHandler(Some(on_console_event), 1);
         }
+    }
+
+    /// Wait until the console has input or the time is over.
+    pub fn wait_for_terminal(timeout: Duration) -> io::Result<()> {
+        crossterm::event::poll(timeout).map(|_| ())
     }
 
     pub fn quiet_pipe(_quiet: bool) {}
