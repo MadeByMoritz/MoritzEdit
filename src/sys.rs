@@ -202,7 +202,19 @@ mod imp {
         STOP.store(true, Ordering::SeqCst);
     }
 
-    /// Notice SIGTERM and SIGHUP so that unsaved text can be rescued.
+    /// Whether standard input is a character device, as every terminal is.
+    /// `isatty` cannot be asked: on a terminal that hung up it says no.
+    fn input_is_device() -> bool {
+        let mut stat = std::mem::MaybeUninit::<libc::stat>::uninit();
+        // SAFETY: `stat` is valid for writing and only read after success.
+        unsafe {
+            libc::fstat(0, stat.as_mut_ptr()) == 0
+                && stat.assume_init().st_mode & libc::S_IFMT == libc::S_IFCHR
+        }
+    }
+
+    /// Notice SIGTERM and SIGHUP so that unsaved text can be rescued, and a
+    /// terminal that goes away.
     pub fn watch_for_stop() {
         // SAFETY: the handler only stores into an atomic.
         unsafe {
@@ -210,6 +222,77 @@ mod imp {
             libc::signal(libc::SIGTERM, h);
             libc::signal(libc::SIGHUP, h);
         }
+        if input_is_device() {
+            // Without the watcher mzed still works, only the last resort is missing.
+            let _ = std::thread::Builder::new()
+                .name("hangup".into())
+                .spawn(end_without_terminal);
+        }
+    }
+
+    /// Waits for the terminal to hang up. `input_ready` lets the main loop
+    /// end on its own then, with unsaved text rescued. Only if the key
+    /// reader was in the middle of a key at that moment it never returns;
+    /// after a moment of grace the program is then ended from here, so
+    /// that it never keeps running without a terminal.
+    fn end_without_terminal() {
+        loop {
+            // No events asked for: only hang-ups and errors are reported.
+            let mut fd = libc::pollfd {
+                fd: 0,
+                events: 0,
+                revents: 0,
+            };
+            // SAFETY: one valid pollfd that lives through the call.
+            let n = unsafe { libc::poll(&mut fd, 1, -1) };
+            if n < 0 && io::Error::last_os_error().kind() != io::ErrorKind::Interrupted {
+                return;
+            }
+            if n > 0 && fd.revents & (libc::POLLHUP | libc::POLLERR | libc::POLLNVAL) != 0 {
+                break;
+            }
+        }
+        STOP.store(true, Ordering::SeqCst);
+        std::thread::sleep(std::time::Duration::from_secs(2));
+        // SAFETY: ends the process at once; nothing is left to write to.
+        unsafe { libc::_exit(0) }
+    }
+
+    /// Wait until keys can be read: `Ok(true)` when something waits (or a
+    /// signal such as a resize came in), `Ok(false)` when `timeout` passed,
+    /// an error when the terminal is gone.
+    ///
+    /// The key reader must never be asked on a terminal that hung up: it
+    /// reads the end of the input over and over and does not come back, so
+    /// mzed would neither save nor end, and use a whole processor.
+    pub fn input_ready(timeout: std::time::Duration) -> io::Result<bool> {
+        if !input_is_device() {
+            // Keys then come from /dev/tty, which the reader opens itself.
+            return Ok(true);
+        }
+        let mut fd = libc::pollfd {
+            fd: 0,
+            events: libc::POLLIN,
+            revents: 0,
+        };
+        let ms = libc::c_int::try_from(timeout.as_millis()).unwrap_or(libc::c_int::MAX);
+        // SAFETY: one valid pollfd that lives through the call.
+        let n = unsafe { libc::poll(&mut fd, 1, ms) };
+        if n < 0 {
+            let e = io::Error::last_os_error();
+            return if e.kind() == io::ErrorKind::Interrupted {
+                Ok(true)
+            } else {
+                Err(e)
+            };
+        }
+        if fd.revents & (libc::POLLHUP | libc::POLLERR | libc::POLLNVAL) != 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::BrokenPipe,
+                "the terminal is gone",
+            ));
+        }
+        Ok(n > 0)
     }
 
     /// Text commands should end quietly when their reader goes away

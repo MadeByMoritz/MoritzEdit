@@ -69,10 +69,31 @@ pub enum Input {
     Idle,
 }
 
+/// Whether an event can be read within `timeout`; an error when the
+/// terminal is gone. `event::poll` alone never returns on a terminal that
+/// hung up, so the descriptor is looked at first.
+#[cfg(unix)]
+fn wait(timeout: Duration) -> io::Result<bool> {
+    crate::sys::input_ready(Duration::ZERO)?;
+    // What the reader has already taken in is not seen on the descriptor.
+    if event::poll(Duration::ZERO)? {
+        return Ok(true);
+    }
+    if !crate::sys::input_ready(timeout)? {
+        return Ok(false);
+    }
+    event::poll(Duration::ZERO)
+}
+
+#[cfg(windows)]
+fn wait(timeout: Duration) -> io::Result<bool> {
+    event::poll(timeout)
+}
+
 /// Wait up to `timeout` for the next input.
 pub fn read(timeout: Duration) -> io::Result<Input> {
     loop {
-        if !event::poll(timeout)? {
+        if !wait(timeout)? {
             return Ok(Input::Idle);
         }
         let now = Instant::now();
