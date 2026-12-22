@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-MOL-1.0
 //! The two-pane file manager.
 
 use std::cell::{Cell, RefCell};

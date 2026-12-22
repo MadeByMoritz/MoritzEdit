@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-MOL-1.0
 //! The text editor: nano-style keys with a few modern additions
 //! (Ctrl+C / Ctrl+V, undo and redo, selecting with Space held down).
 

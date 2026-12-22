@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-MOL-1.0
 //! mzed – Moritz Edit: a two-pane file manager with a simple text editor.
 
 mod app;

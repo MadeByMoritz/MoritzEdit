@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-MOL-1.0
 //! Everything that touches the file system for the file manager: listing
 //! directories, describing entries, and copying, moving and deleting.
 

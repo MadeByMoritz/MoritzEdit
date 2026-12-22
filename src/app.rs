@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-MOL-1.0
 //! The running program: owns the screen, the file manager and (while a file
 //! is open) the editor, and passes events to whichever is in front.
 

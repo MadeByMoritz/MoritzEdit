@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: LicenseRef-MOL-1.0
 # Updates mzed to the latest release, wherever it is installed. Settings are kept.
 #
 #   sh update.sh                                  in a clone of the repository

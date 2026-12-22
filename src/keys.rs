@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-MOL-1.0
 //! Keyboard input in the form the rest of mzed works with.
 
 use std::io;

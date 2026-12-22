@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-MOL-1.0
 //! Terminal layer: colours, a cell buffer that is diffed against the last
 //! frame, and switching the terminal into and out of full-screen mode.
 

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: LicenseRef-MOL-1.0
 """Writes THIRD-PARTY.md: the Rust crates that end up in the mzed programs
 (Linux and Windows), with their licenses and license texts."""
 import glob, json, os, subprocess

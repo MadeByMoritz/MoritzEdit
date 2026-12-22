@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-MOL-1.0
 //! All texts of the interface, in English and German.
 
 use std::sync::atomic::{AtomicU8, Ordering};

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-MOL-1.0
 //! Settings file (`~/.config/mzed/config`) and the small state file that
 //! remembers the directory of the second pane.
 

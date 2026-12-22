@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: LicenseRef-MOL-1.0
 # Builds the release files into dist/:
 #   mzed-x86_64, mzed-aarch64, mzed-armv7   static programs (musl), run on any Linux
 #   mzed_<version>_<arch>.deb               packages for Debian, Ubuntu and relatives

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-MOL-1.0
 //! Everything that differs between Linux and Windows lives here: file
 //! rights and owners, local time, free disk space, folders for settings,
 //! and noticing that the terminal is going away.

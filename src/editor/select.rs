@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-MOL-1.0
 //! "Hold Space and press an arrow key" selection.
 //!
 //! A terminal does not tell a program that a key is being held down. What we

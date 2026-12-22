@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-MOL-1.0
 //! Colours of the interface. The user picks a background (and optionally a
 //! text colour); everything else is derived so that it stays readable.
 

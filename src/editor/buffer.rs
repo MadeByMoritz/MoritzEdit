@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-MOL-1.0
 //! The text of one file: a list of lines, loading and saving with the
 //! original encoding and line endings, and the undo history.
 
@@ -108,9 +109,9 @@ impl Buffer {
             return self.lines[a.row][a.col..b.col].to_string();
         }
         let mut out = String::from(&self.lines[a.row][a.col..]);
-        for row in a.row + 1..b.row {
+        for line in &self.lines[a.row + 1..b.row] {
             out.push('\n');
-            out.push_str(&self.lines[row]);
+            out.push_str(line);
         }
         out.push('\n');
         out.push_str(&self.lines[b.row][..b.col]);

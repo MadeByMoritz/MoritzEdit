@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-MOL-1.0
 //! A small syntax colouring: comments, strings, numbers, keywords and
 //! section headings for the file types one meets most on a server. Each
 //! language is described by a few tables; one scanner handles them all.

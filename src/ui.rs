@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-MOL-1.0
 //! Shared interface pieces: the event source, dialogs, the one-line input
 //! field, the two-line key bar and the full-screen text viewer.
 

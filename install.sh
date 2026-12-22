@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: LicenseRef-MOL-1.0
 # Installs or updates mzed (Moritz Edit).
 #
 #   sh install.sh                 install (system-wide as root, otherwise for this user)

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-MOL-1.0
 //! Updates: `mzed update`, and the automatic check every six hours.
 //!
 //! The automatic check runs in a background thread while mzed is open, so it

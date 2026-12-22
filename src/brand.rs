@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LicenseRef-MOL-1.0
 //! Name and banner. Everything that carries the product name lives here, so
 //! it can be replaced in one place.
 
