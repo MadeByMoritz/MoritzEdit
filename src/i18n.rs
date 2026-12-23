@@ -231,6 +231,7 @@ messages! {
     NoName: "New text", "Neuer Text";
     NewFile: "New file", "Neue Datei";
     IsDir: "{0} is a folder", "{0} ist ein Ordner";
+    NotRegular: "{0} is a device or a pipe, not a file with text", "{0} ist ein Gerät oder eine Pipe, keine Datei mit Text";
     ReadLines: "{0} lines read", "{0} Zeilen gelesen";
     ReadLinesRo: "{0} lines read – no permission to write this file", "{0} Zeilen gelesen – keine Schreibrechte für diese Datei";
     TagModified: "  [changed]", "  [geändert]";

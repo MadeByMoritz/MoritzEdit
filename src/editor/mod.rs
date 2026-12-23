@@ -213,6 +213,11 @@ impl Editor {
         if path.is_dir() {
             return Err(tf(M::IsDir, &[&path.display().to_string()]));
         }
+        // A device has no end (/dev/zero fills the memory until the system
+        // kills something) and a pipe may never deliver anything.
+        if fs::metadata(path).is_ok_and(|m| !m.is_file()) {
+            return Err(tf(M::NotRegular, &[&path.display().to_string()]));
+        }
         if path.exists() {
             let bytes = fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
             ed.binary = bytes.iter().take(8192).any(|b| *b == 0);
@@ -1428,6 +1433,19 @@ pub fn set_tab(n: usize) {
 mod tests {
     use super::*;
     use crate::keys::Key;
+
+    #[cfg(unix)]
+    #[test]
+    fn devices_and_pipes_are_not_opened() {
+        // /dev/null stands for all of them; /dev/zero would never end.
+        for path in ["/dev/null", "/dev/zero"] {
+            match Editor::open(Path::new(path), &Config::default()) {
+                Err(e) => assert!(e.contains(path), "{e}"),
+                Ok(_) => panic!("{path} was opened as a text"),
+            }
+        }
+        assert!(Editor::open(Path::new("/"), &Config::default()).is_err());
+    }
 
     fn ed(text: &str) -> Editor {
         let mut e =
