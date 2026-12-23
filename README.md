@@ -59,7 +59,7 @@ With automatic updates on, mzed looks for a new release every six hours while it
 On Debian, Ubuntu and relatives you can install the package from the [release page](../../releases/latest) instead:
 
 ```sh
-sudo apt install ./mzed_0.3.4_amd64.deb
+sudo apt install ./mzed_0.3.5_amd64.deb
 ```
 
 ### Windows
