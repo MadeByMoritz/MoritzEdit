@@ -11,6 +11,52 @@ use crate::i18n::{lang, t, Lang, M};
 use crate::sys;
 pub use crate::sys::{disk_space, group_name, user_name, writable};
 
+/// Writes a text to `path` like `fs::write`, but only once the file system
+/// has shown that it has room for it. `fs::write` empties the file first:
+/// on a full disk the old text was gone and only a part of the new one
+/// arrived. So the text is first written to a file of its own next to the
+/// target. If that fails for lack of room the target is not touched and
+/// the error comes back; otherwise that file goes away again and the target
+/// is written in place, which keeps its owner, rights and links.
+pub fn write_text(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    write_checked(path, bytes, |probe| {
+        let mut file = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(probe)?;
+        file.write_all(bytes)?;
+        file.sync_all()
+    })
+}
+
+fn write_checked(
+    path: &Path,
+    bytes: &[u8],
+    reserve: impl FnOnce(&Path) -> io::Result<()>,
+) -> io::Result<()> {
+    // Where the text really lies; a link is followed, as `fs::write` does.
+    let target = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let folder = target
+        .parent()
+        .filter(|f| !f.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let probe = folder.join(format!(".mzed-{}.tmp", std::process::id()));
+    let reserved = reserve(&probe);
+    let _ = fs::remove_file(&probe);
+    match reserved {
+        Ok(()) => {}
+        // A folder that takes no new files says nothing about the room,
+        // and the file itself may still be writable.
+        Err(e)
+            if matches!(
+                e.kind(),
+                io::ErrorKind::PermissionDenied | io::ErrorKind::ReadOnlyFilesystem
+            ) => {}
+        Err(e) => return Err(e),
+    }
+    fs::write(path, bytes)
+}
+
 #[derive(Clone, Debug)]
 pub struct Entry {
     pub name: OsString,
@@ -613,6 +659,49 @@ pub fn move_tree(src: &Path, dst: &Path, job: &mut Job) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_text_is_only_written_where_there_is_room() {
+        let d = tmp("room");
+        let file = d.join("text.txt");
+        fs::write(&file, "the old text").unwrap();
+        // No room: the old text stays as it is.
+        let full = |_: &Path| Err(io::Error::from(io::ErrorKind::StorageFull));
+        let e = write_checked(&file, b"new", full).unwrap_err();
+        assert_eq!(e.kind(), io::ErrorKind::StorageFull);
+        assert_eq!(fs::read_to_string(&file).unwrap(), "the old text");
+        // A folder that takes no new files: the file is still written.
+        let closed = |_: &Path| Err(io::Error::from(io::ErrorKind::PermissionDenied));
+        write_checked(&file, b"new", closed).unwrap();
+        assert_eq!(fs::read_to_string(&file).unwrap(), "new");
+        // The usual case, also for a file that is not there yet; nothing is left behind.
+        write_text(&file, b"newer").unwrap();
+        write_text(&d.join("fresh.txt"), b"fresh").unwrap();
+        assert_eq!(fs::read_to_string(&file).unwrap(), "newer");
+        assert_eq!(fs::read_to_string(d.join("fresh.txt")).unwrap(), "fresh");
+        let mut names: Vec<_> = fs::read_dir(&d)
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        names.sort();
+        assert_eq!(names, ["fresh.txt", "text.txt"]);
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_keeps_pointing_at_the_text() {
+        let d = tmp("link");
+        fs::write(d.join("real.txt"), "old").unwrap();
+        std::os::unix::fs::symlink("real.txt", d.join("link.txt")).unwrap();
+        write_text(&d.join("link.txt"), b"new").unwrap();
+        assert!(fs::symlink_metadata(d.join("link.txt"))
+            .unwrap()
+            .file_type()
+            .is_symlink());
+        assert_eq!(fs::read_to_string(d.join("real.txt")).unwrap(), "new");
+        let _ = fs::remove_dir_all(&d);
+    }
 
     fn tmp(name: &str) -> PathBuf {
         let p = std::env::temp_dir().join(format!("mzed-test-{}-{name}", std::process::id()));

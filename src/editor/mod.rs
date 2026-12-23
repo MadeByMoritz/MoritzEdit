@@ -863,7 +863,7 @@ impl Editor {
 
     fn write(&mut self, path: &Path) -> bool {
         let (bytes, switched) = self.buf.to_bytes();
-        match fs::write(path, &bytes) {
+        match fsops::write_text(path, &bytes) {
             Ok(()) => {
                 if switched {
                     self.buf.enc = Enc::Utf8;
