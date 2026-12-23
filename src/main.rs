@@ -26,6 +26,25 @@ fn absolute(p: &str) -> PathBuf {
     sys::clean_path(&PathBuf::from(ui::expand_tilde(p)))
 }
 
+/// What the command line asks to open: `+LINE` sets the line, everything
+/// else is a path. File names need not be UTF-8 (old archives, sticks
+/// written elsewhere); such a name is taken as it is, where
+/// `std::env::args` would end the program with a panic.
+fn targets(args: &[std::ffi::OsString]) -> (usize, Vec<PathBuf>) {
+    let mut line = 0usize;
+    let mut paths = Vec::new();
+    for a in args {
+        match a.to_str() {
+            Some(text) => match text.strip_prefix('+').and_then(|n| n.parse::<usize>().ok()) {
+                Some(n) => line = n,
+                None => paths.push(absolute(text)),
+            },
+            None => paths.push(sys::clean_path(&PathBuf::from(a))),
+        }
+    }
+    (line, paths)
+}
+
 fn cmd_lang(arg: Option<&String>, cfg: &mut Config) -> i32 {
     let Some(arg) = arg else {
         println!("{}", t(M::LangIs));
@@ -103,7 +122,12 @@ fn cmd_color(args: &[String], cfg: &mut Config) -> i32 {
 }
 
 fn main() {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let given: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
+    // The commands are plain words; a name that is no UTF-8 is none of them.
+    let args: Vec<String> = given
+        .iter()
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect();
     let mut cfg = Config::load();
     i18n::set_lang(cfg.lang.unwrap_or_else(Lang::from_env));
 
@@ -229,27 +253,19 @@ fn main() {
                 eprintln!("{}", t(M::NotATerminal));
                 std::process::exit(1);
             }
-            let mut line = 0usize;
-            let mut paths: Vec<&String> = Vec::new();
-            for a in &args {
-                match a.strip_prefix('+').and_then(|n| n.parse::<usize>().ok()) {
-                    Some(n) => line = n,
-                    None => paths.push(a),
-                }
-            }
-            let start = match paths.first() {
-                None => Start::Manager {
+            let (line, mut paths) = targets(&given);
+            let start = if paths.is_empty() {
+                Start::Manager {
                     left: std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/")),
                     right: None,
-                },
-                Some(p) => {
-                    let first = absolute(p);
-                    if first.is_dir() {
-                        let right = paths.get(1).map(|p| absolute(p)).filter(|p| p.is_dir());
-                        Start::Manager { left: first, right }
-                    } else {
-                        Start::Edit { path: first, line }
-                    }
+                }
+            } else {
+                let first = paths.remove(0);
+                if first.is_dir() {
+                    let right = paths.into_iter().next().filter(|p| p.is_dir());
+                    Start::Manager { left: first, right }
+                } else {
+                    Start::Edit { path: first, line }
                 }
             };
             // a vanished terminal must not end the program in the middle of saving
@@ -262,4 +278,31 @@ fn main() {
         }
     };
     std::process::exit(code);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::ffi::OsString;
+
+    #[test]
+    fn lines_and_paths_of_the_command_line() {
+        let (line, paths) = targets(&[OsString::from("+12"), OsString::from("/tmp/a.txt")]);
+        assert_eq!(line, 12);
+        assert_eq!(paths, [PathBuf::from("/tmp/a.txt")]);
+        // Not a number: a file with a plus in its name.
+        let (line, paths) = targets(&[OsString::from("/tmp/+x")]);
+        assert_eq!((line, paths.len()), (0, 1));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_file_name_that_is_not_utf8_is_kept() {
+        use std::os::unix::ffi::{OsStrExt, OsStringExt};
+        // "Grüße.txt" as Latin-1.
+        let name = OsString::from_vec(b"/tmp/Gr\xfc\xdfe.txt".to_vec());
+        let (_, paths) = targets(std::slice::from_ref(&name));
+        assert_eq!(paths.len(), 1);
+        assert_eq!(paths[0].as_os_str().as_bytes(), name.as_bytes());
+    }
 }
